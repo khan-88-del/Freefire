@@ -5,24 +5,69 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Grow Fly Aviator</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%;
+    height: 100%;
     background: #0b0e14;
     color: #ffffff;
     font-family: 'Segoe UI', system-ui, sans-serif;
-    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 14px 12px;
+    padding: 8px 10px 14px;
+    gap: 8px;
   }
+
+  /* Top Wallet & Minimum Bet Bar */
+  .top-wallet-bar {
+    width: 100%;
+    max-width: 460px;
+    background: #161d2b;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 14px;
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .wallet-left {
+    display: flex;
+    flex-direction: column;
+  }
+  .wallet-label {
+    font-size: 11px;
+    color: #94a3b8;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .wallet-amount {
+    font-size: 20px;
+    font-weight: 900;
+    color: #ffd600;
+  }
+  .min-bet-badge {
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #00e5ff;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 6px 10px;
+    border-radius: 10px;
+  }
+
+  /* Last 10 Rounds Strip */
   .history-strip {
     width: 100%;
-    max-width: 420px;
+    max-width: 460px;
     display: flex;
     gap: 6px;
     overflow-x: auto;
-    padding: 4px 2px 10px;
+    padding: 2px 0;
     scrollbar-width: none;
   }
   .history-strip::-webkit-scrollbar { display: none; }
@@ -39,77 +84,327 @@
   .pill.mid { color: #c084fc; }
   .pill.high { color: #fb7185; border-color: rgba(251,113,133,0.4); }
 
-  .slot-one-container {
-    width: 100%;
-    max-width: 420px;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
+  /* Taller Responsive Game Frame */
   .game-frame {
     position: relative;
     width: 100%;
-    height: 460px;
+    max-width: 460px;
+    flex: 1 1 auto;
+    min-height: 290px;
+    max-height: 440px;
     background: radial-gradient(circle at 50% 50%, #1b1c26 0%, #0b0b0f 100%);
     border: 2px solid #2c2e3e;
     border-radius: 16px;
     overflow: hidden;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.65);
   }
   #aviatorCanvas {
     display: block;
     width: 100%;
     height: 100%;
   }
-  .join-bar {
+
+  /* 2 Stacked Bet Tiles (Ek ke neeche ek) */
+  .bet-stack {
     width: 100%;
-    margin-top: 12px;
+    max-width: 460px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
-  .btn-join {
+  .bet-tile {
     width: 100%;
-    padding: 14px;
+    background: #161d2b;
+    border: 1.5px solid #2c2e3e;
+    border-radius: 16px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .bet-controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .stepper-box {
+    display: flex;
+    align-items: center;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 4px 6px;
+    flex: 1;
+  }
+  .step-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: none;
+    background: #1e293b;
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .step-btn:active { background: #334155; }
+  .bet-input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 900;
+    text-align: center;
+    outline: none;
+  }
+  .quick-chips {
+    display: flex;
+    gap: 6px;
+  }
+  .chip-btn {
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .chip-btn:active { background: #1e293b; }
+
+  /* Long Green Bet Button */
+  .btn-long-green {
+    width: 100%;
+    padding: 14px 12px;
     background: #28a745;
     border: none;
     border-radius: 12px;
     color: #ffffff;
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: 1px;
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
     cursor: pointer;
-    box-shadow: 0 4px 15px rgba(40, 167, 69, 0.4);
+    box-shadow: 0 4px 14px rgba(40, 167, 69, 0.38);
+    transition: transform 0.1s;
   }
-  .btn-join:active {
-    transform: scale(0.98);
+  .btn-long-green:active { transform: scale(0.985); }
+  .btn-long-green.queued {
+    background: #d97706;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(217, 119, 6, 0.38);
   }
-  .btn-join.joined {
+  .btn-long-green.cashout {
     background: #eab308;
     color: #0b0e14;
-    box-shadow: 0 4px 15px rgba(234, 179, 8, 0.4);
+    box-shadow: 0 4px 16px rgba(234, 179, 8, 0.5);
   }
+  .tile-status {
+    font-size: 12px;
+    font-weight: 800;
+    text-align: center;
+    min-height: 16px;
+  }
+  .err-red { color: #ff2e4c; }
+  .ok-green { color: #34d399; }
 </style>
 </head>
 <body>
 
-<div class="history-strip" id="historyStrip"></div>
+  <!-- Top Total Coins & Minimum Betting 10 -->
+  <div class="top-wallet-bar">
+    <div class="wallet-left">
+      <span class="wallet-label">Total Coins</span>
+      <span class="wallet-amount" id="totalCoinsDisplay">0 Coins</span>
+    </div>
+    <div class="min-bet-badge">Minimum betting 10</div>
+  </div>
 
-<div class="slot-one-container">
+  <!-- Last 10 Rounds -->
+  <div class="history-strip" id="historyStrip"></div>
+
+  <!-- Taller Aviator Game Canvas -->
   <div class="game-frame">
     <canvas id="aviatorCanvas"></canvas>
   </div>
 
-  <!-- Only Single JOIN Button -->
-  <div class="join-bar">
-    <button id="joinBtn" class="btn-join" onclick="handleJoinClick()">JOIN</button>
+  <!-- 2 Stacked Bet Tiles (Ek ke neeche ek) -->
+  <div class="bet-stack">
+    <!-- TILE 1 -->
+    <div class="bet-tile" id="tile1">
+      <div class="bet-controls-row">
+        <div class="stepper-box">
+          <button class="step-btn" onclick="adjustBet(1, -10)">-</button>
+          <input type="number" id="betInput1" class="bet-input" value="10" min="10">
+          <button class="step-btn" onclick="adjustBet(1, 10)">+</button>
+        </div>
+        <div class="quick-chips">
+          <button class="chip-btn" onclick="adjustBet(1, 10)">+10</button>
+          <button class="chip-btn" onclick="adjustBet(1, 50)">+50</button>
+          <button class="chip-btn" onclick="setMaxBet(1)">MAX</button>
+        </div>
+      </div>
+      <button id="betBtn1" class="btn-long-green" onclick="handleTileAction(1)">BET 10 COINS</button>
+      <div id="status1" class="tile-status"></div>
+    </div>
+
+    <!-- TILE 2 -->
+    <div class="bet-tile" id="tile2">
+      <div class="bet-controls-row">
+        <div class="stepper-box">
+          <button class="step-btn" onclick="adjustBet(2, -10)">-</button>
+          <input type="number" id="betInput2" class="bet-input" value="10" min="10">
+          <button class="step-btn" onclick="adjustBet(2, 10)">+</button>
+        </div>
+        <div class="quick-chips">
+          <button class="chip-btn" onclick="adjustBet(2, 10)">+10</button>
+          <button class="chip-btn" onclick="adjustBet(2, 50)">+50</button>
+          <button class="chip-btn" onclick="setMaxBet(2)">MAX</button>
+        </div>
+      </div>
+      <button id="betBtn2" class="btn-long-green" onclick="handleTileAction(2)">BET 10 COINS</button>
+      <div id="status2" class="tile-status"></div>
+    </div>
   </div>
-</div>
 
 <script>
   const API_BASE = "https://grow-fly.onrender.com";
+  const urlParams = new URLSearchParams(window.location.search);
+  const USER_UID = urlParams.get("uid") || "";
+  let totalCoins = parseInt(urlParams.get("bal") || "0", 10);
+
+  const totalCoinsDisplay = document.getElementById("totalCoinsDisplay");
+  const historyStrip = document.getElementById("historyStrip");
   const canvas = document.getElementById("aviatorCanvas");
   const ctx = canvas.getContext("2d");
-  const joinBtn = document.getElementById("joinBtn");
-  const historyStrip = document.getElementById("historyStrip");
+
+  function updateWalletUI() {
+    totalCoinsDisplay.innerText = totalCoins + " Coins";
+  }
+  updateWalletUI();
+
+  // Tile states: "IDLE" | "QUEUED" | "ACTIVE"
+  const tiles = {
+    1: { status: "IDLE", bet: 10 },
+    2: { status: "IDLE", bet: 10 }
+  };
+
+  function adjustBet(idx, delta) {
+    if (tiles[idx].status !== "IDLE") return;
+    const inp = document.getElementById("betInput" + idx);
+    let val = parseInt(inp.value || "10", 10);
+    if (isNaN(val)) val = 10;
+    val = Math.max(10, val + delta);
+    inp.value = val;
+    refreshTileButton(idx);
+  }
+
+  function setMaxBet(idx) {
+    if (tiles[idx].status !== "IDLE") return;
+    const inp = document.getElementById("betInput" + idx);
+    inp.value = Math.max(10, totalCoins);
+    refreshTileButton(idx);
+  }
+
+  document.getElementById("betInput1").addEventListener("input", () => refreshTileButton(1));
+  document.getElementById("betInput2").addEventListener("input", () => refreshTileButton(2));
+
+  function setTileMsg(idx, text, isErr) {
+    const el = document.getElementById("status" + idx);
+    el.className = "tile-status " + (isErr ? "err-red" : "ok-green");
+    el.innerText = text;
+  }
+
+  function refreshTileButton(idx) {
+    const btn = document.getElementById("betBtn" + idx);
+    const inp = document.getElementById("betInput" + idx);
+    const t = tiles[idx];
+
+    if (t.status === "IDLE") {
+      inp.disabled = false;
+      btn.className = "btn-long-green";
+      const val = Math.max(10, parseInt(inp.value || "10", 10) || 10);
+      btn.innerText = "BET " + val + " COINS";
+    } else if (t.status === "QUEUED") {
+      inp.disabled = true;
+      btn.className = "btn-long-green queued";
+      btn.innerText = "BET PLACED (" + t.bet + " COINS)";
+    } else if (t.status === "ACTIVE") {
+      inp.disabled = true;
+      btn.className = "btn-long-green cashout";
+      const liveWin = Math.floor(t.bet * multiplier);
+      btn.innerText = "CASH OUT " + liveWin + " COINS (" + multiplier.toFixed(2) + "x)";
+    }
+  }
+
+  async function handleTileAction(idx) {
+    const t = tiles[idx];
+    const inp = document.getElementById("betInput" + idx);
+
+    // 1. Place Bet
+    if (t.status === "IDLE") {
+      let amount = parseInt(inp.value || "0", 10);
+      if (isNaN(amount) || amount < 10) {
+        amount = 10;
+        inp.value = 10;
+      }
+      if (totalCoins < amount || totalCoins < 10) {
+        setTileMsg(idx, "Insufficient coins", true);
+        return;
+      }
+
+      setTileMsg(idx, "", false);
+      try {
+        const res = await fetch(API_BASE + "/api/aviator/bet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uid: USER_UID, amount: amount })
+        });
+        const data = await res.json();
+        if (!data.success) {
+          setTileMsg(idx, data.message || "Insufficient coins", true);
+          if (typeof data.balance === "number") {
+            totalCoins = data.balance;
+            updateWalletUI();
+          }
+          return;
+        }
+        totalCoins = data.balance;
+        updateWalletUI();
+        t.bet = amount;
+        t.status = (state === "WAITING") ? "ACTIVE" : "QUEUED";
+        setTileMsg(idx, "Bet accepted: -" + amount + " coins", false);
+        refreshTileButton(idx);
+      } catch (e) {
+        setTileMsg(idx, "Network error, retry", true);
+      }
+      return;
+    }
+
+    // 2. Cash Out while FLYING
+    if (t.status === "ACTIVE" && state === "FLYING" && multiplier > 1.00) {
+      const cashMult = parseFloat(multiplier.toFixed(2));
+      const betAmt = t.bet;
+      t.status = "IDLE";
+      refreshTileButton(idx);
+
+      try {
+        const res = await fetch(API_BASE + "/api/aviator/cashout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uid: USER_UID, bet: betAmt, multiplier: cashMult })
+        });
+        const data = await res.json();
+        if (data.success) {
+          totalCoins = data.balance;
+          updateWalletUI();
+          setTileMsg(idx, "+" + data.won + " Coins won at " + cashMult.toFixed(2) + "x!", false);
+        }
+      } catch (e) {}
+    }
+  }
 
   function resizeCanvas() {
     const rect = canvas.parentElement.getBoundingClientRect();
@@ -120,7 +415,6 @@
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
 
-  // Load 3 Plane Frames directly from local Android assets
   const planeFrames = [new Image(), new Image(), new Image()];
   planeFrames[0].src = "file:///android_asset/plane1.png";
   planeFrames[1].src = "file:///android_asset/plane2.png";
@@ -144,12 +438,11 @@
   let waitStartTime = performance.now();
   let crashTimeout = null;
   let currentRoundId = -1;
-  let hasJoined = false;
 
   const PAD_LEFT = 42;
-  const PAD_RIGHT = 25;
-  const PAD_TOP = 30;
-  const PAD_BOTTOM = 42;
+  const PAD_RIGHT = 24;
+  const PAD_TOP = 24;
+  const PAD_BOTTOM = 44;
 
   function renderHistory(list) {
     if (!Array.isArray(list)) return;
@@ -160,13 +453,6 @@
     }).join("");
   }
 
-  function handleJoinClick() {
-    if (hasJoined) return;
-    hasJoined = true;
-    joinBtn.classList.add("joined");
-    joinBtn.innerText = state === "WAITING" ? "JOINED (NEXT ROUND)" : "JOINED FOR NEXT";
-  }
-
   function startRound() {
     if (crashTimeout) clearTimeout(crashTimeout);
     state = "FLYING";
@@ -174,12 +460,19 @@
     startTime = performance.now();
     crashFlyOutX = 0;
     crashFlyOutY = 0;
+    [1, 2].forEach(i => {
+      if (tiles[i].status === "QUEUED") {
+        tiles[i].status = "ACTIVE";
+      }
+      refreshTileButton(i);
+    });
   }
 
   function startBettingTimer(remSec = BETTING_DURATION) {
     state = "WAITING";
     multiplier = 1.00;
     waitStartTime = performance.now() - ((BETTING_DURATION - remSec) * 1000);
+    [1, 2].forEach(i => refreshTileButton(i));
   }
 
   function triggerServerCrash(exactCrashValue = null) {
@@ -188,9 +481,15 @@
       multiplier = parseFloat(exactCrashValue);
     }
     state = "CRASHED";
-    hasJoined = false;
-    joinBtn.classList.remove("joined");
-    joinBtn.innerText = "JOIN";
+
+    // Any active uncashed bet is lost when plane crashes (including 1.00x / 00 crash)
+    [1, 2].forEach(i => {
+      if (tiles[i].status === "ACTIVE") {
+        setTileMsg(i, "Crashed at " + multiplier.toFixed(2) + "x (-" + tiles[i].bet + " coins)", true);
+        tiles[i].status = "IDLE";
+      }
+      refreshTileButton(i);
+    });
 
     if (crashTimeout) clearTimeout(crashTimeout);
     crashTimeout = setTimeout(() => {
@@ -233,6 +532,21 @@
   setInterval(syncServer, 450);
   syncServer();
 
+  // Keep user wallet synced with backend
+  async function syncWallet() {
+    if (!USER_UID) return;
+    try {
+      const r = await fetch(API_BASE + "/api/user/" + USER_UID);
+      const d = await r.json();
+      if (d.success && d.user) {
+        totalCoins = parseInt(d.user.balance || "0", 10);
+        updateWalletUI();
+      }
+    } catch (e) {}
+  }
+  setInterval(syncWallet, 2000);
+  syncWallet();
+
   function draw(now) {
     const W = canvas.width / 2;
     const H = canvas.height / 2;
@@ -274,6 +588,8 @@
         multiplier = MAX_MULTIPLIER;
         triggerServerCrash(50.00);
       }
+      if (tiles[1].status === "ACTIVE") refreshTileButton(1);
+      if (tiles[2].status === "ACTIVE") refreshTileButton(2);
     }
 
     drawBottomScale(originX, originY, graphW, multiplier);
@@ -327,8 +643,8 @@
       const tilt = state === "CRASHED" ? -0.45 : -0.22 + (wave * 0.008);
       ctx.rotate(tilt);
 
-      const planeW = 82;
-      const planeH = 82;
+      const planeW = 84;
+      const planeH = 84;
       if (activePlane.complete && activePlane.naturalWidth > 0) {
         ctx.drawImage(activePlane, -planeW * 0.35, -planeH * 0.58, planeW, planeH);
       }
@@ -347,12 +663,12 @@
       }
 
       ctx.fillStyle = "#ffffff";
-      ctx.font = "800 54px 'Segoe UI', sans-serif";
-      ctx.fillText(Math.ceil(remaining) + "s", W / 2, H * 0.36);
+      ctx.font = "800 52px 'Segoe UI', sans-serif";
+      ctx.fillText(Math.ceil(remaining) + "s", W / 2, H * 0.34);
 
       ctx.fillStyle = "#ffffff";
-      ctx.font = "800 22px 'Segoe UI', sans-serif";
-      ctx.fillText("LETS BET NOW!", W / 2, H * 0.46);
+      ctx.font = "800 20px 'Segoe UI', sans-serif";
+      ctx.fillText("LETS BET NOW!", W / 2, H * 0.45);
 
       const barW = 200;
       const barH = 6;
@@ -370,13 +686,13 @@
     } else if (state === "FLYING") {
       ctx.fillStyle = "#ffffff";
       ctx.font = "800 54px 'Segoe UI', sans-serif";
-      ctx.fillText(multiplier.toFixed(2) + "x", W / 2, H * 0.36);
+      ctx.fillText(multiplier.toFixed(2) + "x", W / 2, H * 0.35);
 
     } else if (state === "CRASHED") {
       ctx.fillStyle = "#ff1e42";
-      ctx.font = "800 28px 'Segoe UI', sans-serif";
-      ctx.fillText("FLEW AWAY!", W / 2, H * 0.30);
-      ctx.font = "800 52px 'Segoe UI', sans-serif";
+      ctx.font = "800 26px 'Segoe UI', sans-serif";
+      ctx.fillText("FLEW AWAY!", W / 2, H * 0.28);
+      ctx.font = "800 50px 'Segoe UI', sans-serif";
       ctx.fillText(multiplier.toFixed(2) + "x", W / 2, H * 0.39);
     }
 
@@ -384,7 +700,7 @@
   }
 
   function drawBottomScale(originX, originY, graphW, currentMult) {
-    ctx.font = "600 11px 'Segoe UI', sans-serif";
+    ctx.font = "700 12px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
 
     const windowSpan = Math.max(2.0, currentMult * 0.65);
@@ -407,7 +723,7 @@
 
       const isMajor = Math.abs((val / step) - Math.round(val / step)) < 0.01;
 
-      ctx.strokeStyle = isMajor ? "#7d8299" : "#3a3e52";
+      ctx.strokeStyle = isMajor ? "#94a3b8" : "#3a3e52";
       ctx.lineWidth = isMajor ? 1.5 : 1;
       ctx.beginPath();
       ctx.moveTo(x, originY);
@@ -415,9 +731,9 @@
       ctx.stroke();
 
       if (isMajor) {
-        ctx.fillStyle = "#9ca3af";
+        ctx.fillStyle = "#e2e8f0";
         const label = Number.isInteger(val) ? val + "x" : val.toFixed(1) + "x";
-        ctx.fillText(label, x, originY + 20);
+        ctx.fillText(label, x, originY + 21);
       }
     }
   }
@@ -427,7 +743,7 @@
     ctx.fillStyle = "#52b7ff";
     for (let y = originY - offset; y > PAD_TOP; y -= 35) {
       ctx.beginPath();
-      ctx.arc(originX - 8, y, 2.2, 0, Math.PI * 2);
+      ctx.arc(originX - 8, y, 2.4, 0, Math.PI * 2);
       ctx.fill();
     }
   }

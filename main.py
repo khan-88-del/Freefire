@@ -226,6 +226,65 @@ def get_config():
 def home():
     return redirect(url_for("admin_login"))
 
+
+@app.route("/api/aviator/bet", methods=["POST"])
+def api_aviator_bet():
+    if not db_ready:
+        return jsonify({"success": False, "message": "Server offline"}), 500
+    data = request.get_json(silent=True) or {}
+    uid = str(data.get("uid", "")).strip()
+    try:
+        amount = int(float(data.get("amount", 0)))
+    except Exception:
+        amount = 0
+
+    if not uid:
+        return jsonify({"success": False, "message": "User not logged in"}), 401
+    if amount < 10:
+        return jsonify({"success": False, "message": "Minimum betting 10"}), 400
+
+    u_ref = db.reference(f"users/{uid}")
+    u = u_ref.get()
+    if not u:
+        return jsonify({"success": False, "message": "User not found"}), 404
+    if u.get("blocked", False):
+        return jsonify({"success": False, "message": "Account blocked"}), 403
+
+    bal = int(u.get("balance", 0))
+    if bal < amount:
+        return jsonify({"success": False, "message": "Insufficient coins", "balance": bal}), 400
+
+    new_bal = bal - amount
+    u_ref.update({"balance": new_bal})
+    return jsonify({"success": True, "balance": new_bal, "bet": amount})
+
+@app.route("/api/aviator/cashout", methods=["POST"])
+def api_aviator_cashout():
+    if not db_ready:
+        return jsonify({"success": False, "message": "Server offline"}), 500
+    data = request.get_json(silent=True) or {}
+    uid = str(data.get("uid", "")).strip()
+    try:
+        bet_amount = float(data.get("bet", 0))
+        mult = float(data.get("multiplier", 1.0))
+    except Exception:
+        return jsonify({"success": False, "message": "Invalid data"}), 400
+
+    if not uid or bet_amount < 10 or mult <= 1.00:
+        return jsonify({"success": False, "message": "Invalid cashout"}), 400
+
+    g = get_game_state()
+    if g.get("phase") == "CRASHED":
+        return jsonify({"success": False, "message": "Plane already crashed!"}), 400
+
+    win_coins = int(round(bet_amount * mult))
+    u_ref = db.reference(f"users/{uid}")
+    u = u_ref.get() or {}
+    bal = int(u.get("balance", 0))
+    new_bal = bal + win_coins
+    u_ref.update({"balance": new_bal})
+    return jsonify({"success": True, "balance": new_bal, "won": win_coins})
+
 @app.route("/api/aviator/state", methods=["GET"])
 def api_aviator_state():
     return jsonify({"success": True, "game": get_game_state()})
