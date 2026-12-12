@@ -2,6 +2,7 @@ package com.airpay.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
@@ -19,7 +20,21 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        val prefs = getSharedPreferences("airpay_prefs", MODE_PRIVATE)
+        val userName = prefs.getString("user_name", "User") ?: "User"
+        val userBal = prefs.getInt("user_balance", 0)
+
+        val tvUserBadge = findViewById<TextView>(R.id.tvUserBadge)
+        val btnLogout = findViewById<TextView>(R.id.btnLogout)
         val liquidView = findViewById<LiquidEngineView>(R.id.liquidView)
+
+        tvUserBadge.text = "$userName • ₹$userBal"
+
+        btnLogout.setOnClickListener {
+            prefs.edit().clear().apply()
+            startActivity(Intent(this, LoginActivity::class.java))
+            finish()
+        }
 
         fetchLiveConfig(liquidView)
 

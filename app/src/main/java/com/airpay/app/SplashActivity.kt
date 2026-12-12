@@ -26,7 +26,10 @@ class SplashActivity : AppCompatActivity() {
                 percentText.text = "$value%"
             }
             doOnEnd {
-                startActivity(Intent(this@SplashActivity, MainActivity::class.java))
+                val prefs = getSharedPreferences("airpay_prefs", MODE_PRIVATE)
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                val nextActivity = if (isLoggedIn) MainActivity::class.java else LoginActivity::class.java
+                startActivity(Intent(this@SplashActivity, nextActivity))
                 finish()
             }
         }

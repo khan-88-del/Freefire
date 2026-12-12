@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0B0E14"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <ImageView
+            android:layout_width="84dp"
+            android:layout_height="84dp"
+            android:src="@mipmap/ic_launcher"
+            android:layout_marginBottom="12dp" />
+
+        <TextView
+            android:id="@+id/titleText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Welcome to airpay"
+            android:textColor="#FFFFFF"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/subTitleText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Login with Email or Mobile Number"
+            android:textColor="#94A3B8"
+            android:textSize="14sp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="24dp" />
+
+        <androidx.cardview.widget.CardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#161D2B"
+            app:cardCornerRadius="22dp"
+            app:cardElevation="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="22dp">
+
+                <!-- LOGIN FORM -->
+                <LinearLayout
+                    android:id="@+id/loginContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <EditText
+                        android:id="@+id/etLoginIdentifier"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="#0F172A"
+                        android:hint="Email or 10-digit Mobile Number"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:inputType="textEmailAddress"
+                        android:layout_marginBottom="14dp" />
+
+                    <EditText
+                        android:id="@+id/etLoginPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="#0F172A"
+                        android:hint="6-Digit Password"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:maxLength="6"
+                        android:inputType="numberPassword"
+                        android:layout_marginBottom="20dp" />
+
+                    <Button
+                        android:id="@+id/btnLogin"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:text="LOGIN"
+                        android:textColor="#0B0E14"
+                        android:textStyle="bold"
+                        android:textSize="16sp"
+                        android:backgroundTint="#FFD600" />
+                </LinearLayout>
+
+                <!-- REGISTER FORM -->
+                <LinearLayout
+                    android:id="@+id/registerContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <EditText
+                        android:id="@+id/etRegName"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="#0F172A"
+                        android:hint="Full Name"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:inputType="textPersonName"
+                        android:layout_marginBottom="12dp" />
+
+                    <EditText
+                        android:id="@+id/etRegEmail"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="#0F172A"
+                        android:hint="Email Address"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:inputType="textEmailAddress"
+                        android:layout_marginBottom="12dp" />
+
+                    <EditText
+                        android:id="@+id/etRegPhone"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="#0F172A"
+                        android:hint="Mobile Number (10 digits)"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:maxLength="10"
+                        android:inputType="phone"
+                        android:layout_marginBottom="12dp" />
+
+                    <EditText
+                        android:id="@+id/etRegPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="#0F172A"
+                        android:hint="Create 6-Digit Password"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:maxLength="6"
+                        android:inputType="numberPassword"
+                        android:layout_marginBottom="20dp" />
+
+                    <Button
+                        android:id="@+id/btnRegister"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:text="CREATE ACCOUNT"
+                        android:textColor="#0B0E14"
+                        android:textStyle="bold"
+                        android:textSize="16sp"
+                        android:backgroundTint="#00E5FF" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/authLoader"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_gravity="center"
+                    android:layout_marginTop="14dp"
+                    android:indeterminateTint="#FFD600"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvToggleMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:layout_marginTop="18dp"
+                    android:text="Not registered? Register"
+                    android:textColor="#00E5FF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+    </LinearLayout>
+</ScrollView>
