@@ -18,8 +18,11 @@ class LiquidEngineView @JvmOverloads constructor(
     var slot1Title: String = "airpay slot 1"
     var slot2Title: String = "airpay slot 2"
 
+    private val density = resources.displayMetrics.density
+    private fun dp(v: Float): Float = v * density
+
     private val glassFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.2f) }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
@@ -28,7 +31,7 @@ class LiquidEngineView @JvmOverloads constructor(
     private val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#94A3B8")
         textAlign = Paint.Align.CENTER
-        textSize = 32f
+        textSize = dp(12.5f)
     }
 
     // 1. Liquid Tabs State (Hold & Drag enabled)
@@ -62,7 +65,7 @@ class LiquidEngineView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val pad = w * 0.07f
+        val pad = dp(20f)
         val tabW = (w - pad * 2) / tabs.size
         tabBlobX = pad + tabW * selectedTab + tabW / 2f
     }
@@ -88,20 +91,15 @@ class LiquidEngineView @JvmOverloads constructor(
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        val pad = w * 0.07f
+        val pad = dp(20f)
         val cx = w / 2f
-
-        // Header
-        textPaint.textSize = 54f
-        textPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText("airpay", pad, h * 0.07f, textPaint)
-        textPaint.textAlign = Paint.Align.CENTER
+        val totalW = w - pad * 2
 
         // ==========================================
         // 1. LIQUID TABS (Hold & Slide like iOS)
         // ==========================================
-        val tabTop = h * 0.11f
-        val tabH = 128f
+        val tabTop = h * 0.04f
+        val tabH = dp(52f)
         trackRect.set(pad, tabTop, w - pad, tabTop + tabH)
         drawGlassShape(
             canvas, trackRect, tabH / 2f,
@@ -110,9 +108,9 @@ class LiquidEngineView @JvmOverloads constructor(
         )
 
         val tabW = trackRect.width() / tabs.size
-        val activeScale = if (isDraggingTab) 1.12f else 1.0f
-        val blobHalfW = ((tabW * 0.44f) + tabStretch * 32f) * activeScale
-        val blobHalfH = ((tabH * 0.38f) - tabStretch * 6f) * activeScale
+        val activeScale = if (isDraggingTab) 1.10f else 1.0f
+        val blobHalfW = ((tabW * 0.44f) + tabStretch * dp(12f)) * activeScale
+        val blobHalfH = ((tabH * 0.38f) - tabStretch * dp(2.5f)) * activeScale
         itemRect.set(
             tabBlobX - blobHalfW,
             trackRect.centerY() - blobHalfH,
@@ -126,35 +124,34 @@ class LiquidEngineView @JvmOverloads constructor(
             Color.parseColor(if (isDraggingTab) "#FF00E5FF" else "#9900E5FF")
         )
 
-        textPaint.textSize = 34f
+        textPaint.textSize = dp(13.5f)
         val liveIdx = ((tabBlobX - pad) / tabW).toInt().coerceIn(0, tabs.lastIndex)
         for (i in tabs.indices) {
             val tx = pad + tabW * i + tabW / 2f
             textPaint.color = if (i == liveIdx) Color.WHITE else Color.parseColor("#94A3B8")
-            canvas.drawText(tabs[i], tx, trackRect.centerY() + 12f, textPaint)
+            canvas.drawText(tabs[i], tx, trackRect.centerY() + dp(5f), textPaint)
         }
 
         // ==========================================
         // 2. OTP FUSION (4 Glass Tiles -> 1 Capsule)
         // ==========================================
         val fusTop = h * 0.25f
-        val fusH = 155f
-        subTextPaint.textSize = 30f
+        val fusH = dp(64f)
+        subTextPaint.textSize = dp(12.5f)
         canvas.drawText(
             if (fusionProgress > 0.85f) "Slot $activeSlot Ready" else "Tap tiles to fuse airpay slot",
-            cx, fusTop - 22f, subTextPaint
+            cx, fusTop - dp(10f), subTextPaint
         )
 
         val tileCount = 4
-        val gap = 24f * (1f - fusionProgress)
-        val totalW = w - pad * 2
+        val gap = dp(10f) * (1f - fusionProgress)
         val singleW = (totalW - gap * (tileCount - 1)) / tileCount
 
         if (fusionProgress < 0.85f) {
             for (i in 0 until tileCount) {
                 val left = pad + i * (singleW + gap)
                 itemRect.set(left, fusTop, left + singleW, fusTop + fusH)
-                val r = 28f + fusionProgress * (fusH / 2f - 28f)
+                val r = dp(12f) + fusionProgress * (fusH / 2f - dp(12f))
                 drawGlassShape(
                     canvas, itemRect, r,
                     Color.parseColor("#1E293B"), Color.parseColor("#0F172A"),
@@ -162,8 +159,8 @@ class LiquidEngineView @JvmOverloads constructor(
                 )
                 if (fusionProgress < 0.3f) {
                     textPaint.color = Color.WHITE
-                    textPaint.textSize = 42f
-                    canvas.drawText("${i + 1}", itemRect.centerX(), itemRect.centerY() + 14f, textPaint)
+                    textPaint.textSize = dp(17f)
+                    canvas.drawText("${i + 1}", itemRect.centerX(), itemRect.centerY() + dp(6f), textPaint)
                 }
             }
         } else {
@@ -174,23 +171,22 @@ class LiquidEngineView @JvmOverloads constructor(
                 Color.parseColor("#AA34D399")
             )
             textPaint.color = Color.WHITE
-            textPaint.textSize = 42f
-            canvas.drawText("✓ ${if (activeSlot == 1) slot1Title else slot2Title}", cx, fusionRect.centerY() + 14f, textPaint)
+            textPaint.textSize = dp(17f)
+            canvas.drawText("✓ ${if (activeSlot == 1) slot1Title else slot2Title}", cx, fusionRect.centerY() + dp(6f), textPaint)
         }
 
         // ==========================================
         // 3. SPLIT CONFIRM (1 Pill -> Cancel / Confirm)
         // ==========================================
-        val splitTop = h * 0.45f
-        val splitH = 145f
-        subTextPaint.textSize = 30f
+        val splitTop = h * 0.49f
+        val splitH = dp(60f)
         canvas.drawText(
             when {
-                deployed -> "airpay slot 2 launched"
+                deployed -> "$slot2Title launched"
                 splitProgress > 0.5f -> "Confirm launch?"
                 else -> "Tap to split launch control"
             },
-            cx, splitTop - 22f, subTextPaint
+            cx, splitTop - dp(10f), subTextPaint
         )
 
         if (deployed || splitProgress <= 0.05f) {
@@ -200,13 +196,13 @@ class LiquidEngineView @JvmOverloads constructor(
             val rimC = if (deployed) Color.parseColor("#AA34D399") else Color.parseColor("#66FFAB00")
             drawGlassShape(canvas, itemRect, splitH / 2f, topC, botC, rimC)
             textPaint.color = if (deployed) Color.WHITE else Color.parseColor("#FFAB00")
-            textPaint.textSize = 40f
+            textPaint.textSize = dp(16f)
             canvas.drawText(
                 if (deployed) "✓ $slot2Title" else "⚡ Launch $slot2Title",
-                cx, itemRect.centerY() + 14f, textPaint
+                cx, itemRect.centerY() + dp(6f), textPaint
             )
         } else {
-            val midGap = 24f * splitProgress
+            val midGap = dp(10f) * splitProgress
             val halfW = (totalW - midGap) / 2f
             splitLeftRect.set(pad, splitTop, pad + halfW, splitTop + splitH)
             splitRightRect.set(w - pad - halfW, splitTop, w - pad, splitTop + splitH)
@@ -222,24 +218,23 @@ class LiquidEngineView @JvmOverloads constructor(
                 Color.parseColor("#AA34D399")
             )
             textPaint.color = Color.WHITE
-            textPaint.textSize = 38f
-            canvas.drawText("Cancel", splitLeftRect.centerX(), splitLeftRect.centerY() + 13f, textPaint)
-            canvas.drawText("Confirm", splitRightRect.centerX(), splitRightRect.centerY() + 13f, textPaint)
+            textPaint.textSize = dp(15f)
+            canvas.drawText("Cancel", splitLeftRect.centerX(), splitLeftRect.centerY() + dp(5f), textPaint)
+            canvas.drawText("Confirm", splitRightRect.centerX(), splitRightRect.centerY() + dp(5f), textPaint)
         }
 
         // ==========================================
         // 4. LIVE DOWNLOAD (Droplet Condensation Ring)
         // ==========================================
-        val dlTop = h * 0.66f
-        val dlH = 150f
-        subTextPaint.textSize = 30f
+        val dlTop = h * 0.73f
+        val dlH = dp(62f)
         canvas.drawText(
             when {
                 isSaved -> "Package cached"
                 isDownloading -> "Downloading assets..."
                 else -> "Tap to download slot pack"
             },
-            cx, dlTop - 22f, subTextPaint
+            cx, dlTop - dp(10f), subTextPaint
         )
 
         if (!isDownloading) {
@@ -249,10 +244,10 @@ class LiquidEngineView @JvmOverloads constructor(
             val rimC = if (isSaved) Color.parseColor("#AA34D399") else Color.parseColor("#6600E5FF")
             drawGlassShape(canvas, dlRect, dlH / 2f, topC, botC, rimC)
             textPaint.color = Color.WHITE
-            textPaint.textSize = 40f
+            textPaint.textSize = dp(16f)
             canvas.drawText(
                 if (isSaved) "✓ Saved · 48 MB" else "Download · 48 MB",
-                cx, dlRect.centerY() + 14f, textPaint
+                cx, dlRect.centerY() + dp(6f), textPaint
             )
         } else {
             val r = dlH * 0.62f
@@ -262,27 +257,27 @@ class LiquidEngineView @JvmOverloads constructor(
                 Color.parseColor("#1E293B"), Color.parseColor("#0B0E14"),
                 Color.parseColor("#44FFFFFF")
             )
-            val dropOffset = sin(downloadProgress * PI.toFloat() * 6f) * 10f
-            canvas.drawCircle(cx, dlRect.bottom + 14f + dropOffset, 12f, rimPaint)
+            val dropOffset = sin(downloadProgress * PI.toFloat() * 6f) * dp(4f)
+            canvas.drawCircle(cx, dlRect.bottom + dp(6f) + dropOffset, dp(5f), rimPaint)
 
             val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 10f
+                strokeWidth = dp(4f)
                 strokeCap = Paint.Cap.ROUND
                 color = Color.parseColor("#00E5FF")
             }
-            arcRect.set(dlRect.left + 16f, dlRect.top + 16f, dlRect.right - 16f, dlRect.bottom - 16f)
+            arcRect.set(dlRect.left + dp(7f), dlRect.top + dp(7f), dlRect.right - dp(7f), dlRect.bottom - dp(7f))
             canvas.drawArc(arcRect, -90f, 360f * downloadProgress, false, ringPaint)
 
             textPaint.color = Color.WHITE
-            textPaint.textSize = 36f
-            canvas.drawText("${(downloadProgress * 100).toInt()}%", cx, dlRect.centerY() + 12f, textPaint)
+            textPaint.textSize = dp(14.5f)
+            canvas.drawText("${(downloadProgress * 100).toInt()}%", cx, dlRect.centerY() + dp(5f), textPaint)
         }
     }
 
     private fun animateTabTo(idx: Int) {
         val w = width.toFloat()
-        val pad = w * 0.07f
+        val pad = dp(20f)
         val tabW = (w - pad * 2) / tabs.size
         selectedTab = idx.coerceIn(0, tabs.lastIndex)
         val targetX = pad + tabW * selectedTab + tabW / 2f
@@ -305,7 +300,7 @@ class LiquidEngineView @JvmOverloads constructor(
         val y = event.y
         val w = width.toFloat()
         val h = height.toFloat()
-        val pad = w * 0.07f
+        val pad = dp(20f)
         val tabW = (w - pad * 2) / tabs.size
         val minTabX = pad + tabW / 2f
         val maxTabX = w - pad - tabW / 2f
@@ -313,18 +308,18 @@ class LiquidEngineView @JvmOverloads constructor(
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 // 1. Liquid Tabs Start Drag
-                if (y in (h * 0.09f)..(h * 0.11f + 148f)) {
+                if (y in (h * 0.02f)..(h * 0.04f + dp(62f))) {
                     tabAnimator?.cancel()
                     isDraggingTab = true
                     val clampedX = x.coerceIn(minTabX, maxTabX)
-                    tabStretch = (abs(clampedX - tabBlobX) / 140f).coerceIn(0f, 1f)
+                    tabStretch = (abs(clampedX - tabBlobX) / dp(55f)).coerceIn(0f, 1f)
                     tabBlobX = clampedX
                     invalidate()
                     return true
                 }
 
                 // 2. OTP Fusion Touch
-                if (y in (h * 0.25f)..(h * 0.25f + 155f)) {
+                if (y in (h * 0.23f)..(h * 0.25f + dp(72f))) {
                     if (fusionProgress > 0.85f) {
                         onSlotSelected?.invoke(activeSlot)
                         activeSlot = if (activeSlot == 1) 2 else 1
@@ -345,7 +340,7 @@ class LiquidEngineView @JvmOverloads constructor(
                 }
 
                 // 3. Split Confirm Touch
-                if (y in (h * 0.45f)..(h * 0.45f + 145f)) {
+                if (y in (h * 0.47f)..(h * 0.49f + dp(68f))) {
                     if (deployed) {
                         deployed = false
                         splitProgress = 0f
@@ -374,7 +369,7 @@ class LiquidEngineView @JvmOverloads constructor(
                 }
 
                 // 4. Live Download Touch
-                if (y in (h * 0.66f)..(h * 0.66f + 150f)) {
+                if (y in (h * 0.71f)..(h * 0.73f + dp(70f))) {
                     if (isSaved) {
                         isSaved = false
                         downloadProgress = 0f
@@ -402,7 +397,7 @@ class LiquidEngineView @JvmOverloads constructor(
                 if (isDraggingTab) {
                     val clampedX = x.coerceIn(minTabX, maxTabX)
                     val delta = abs(clampedX - tabBlobX)
-                    tabStretch = (delta / 45f).coerceIn(0f, 1f)
+                    tabStretch = (delta / dp(18f)).coerceIn(0f, 1f)
                     tabBlobX = clampedX
                     invalidate()
                     return true

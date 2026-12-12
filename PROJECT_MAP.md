@@ -15,7 +15,7 @@
 ## 3. Android App Structure (`com.airpay.app`)
 - `SplashActivity.kt` + `activity_splash.xml` -> 4.5s timer, 9:16 `splash_bg.png`, thick yellow progress bar, routes to `LoginActivity`
 - `LoginActivity.kt` + `activity_login.xml` -> Login (Email/Phone + 6-digit PIN) & Registration toggle connected to `https://grow-fly.onrender.com`
-- `MainActivity.kt` + `LiquidEngineView.kt` -> User name/balance badge + Logout button + 4 Smoked Optical Glass effects + live `/api/config` sync
+- `MainActivity.kt` + `activity_main.xml` + `LiquidEngineView.kt` -> Responsive `fitsSystemWindows` header (User badge + Logout button) + DP-scaled 4 Smoked Optical Glass effects for all mobile screen sizes
 - `WebGameActivity.kt` -> Full-screen WebView launcher for Slot 1 & Slot 2 URLs set via Admin Panel
 - Icons: `mipmap-*/ic_launcher.png` (GROW FLY logo)
 - CI/CD: `.github/workflows/build.yml` (Auto builds `app-debug.apk` on push)
