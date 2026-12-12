@@ -16,5 +16,5 @@
 - `SplashActivity.kt` -> 4.5s timer, 9:16 `splash_bg.png`, thick yellow progress bar, routes to `LoginActivity`
 - `LoginActivity.kt` -> Login & Registration connected to `https://grow-fly.onrender.com`
 - `MainActivity.kt` + `LiquidEngineView.kt` -> Slot One only + 2s live sync + responsive DP UI
-- `WebGameActivity.kt` -> 100% In-App embedded HTML5 Canvas Aviator game (`app/src/main/assets/plane1..3.png`), single `JOIN` button, zero external browser, syncs live with `/api/aviator/state`
+- `WebGameActivity.kt` -> Loads `file:///android_asset/slot1.html` in-app (with `plane1..3.png`), single `JOIN` button, zero external browser, syncs live with `https://grow-fly.onrender.com/api/aviator/state`
 - CI/CD: `.github/workflows/build.yml` (Google Maven mirror + Gradle cache)
