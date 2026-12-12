@@ -8,7 +8,7 @@
 - Admin Panel: https://grow-fly.onrender.com/admin (Default password: `admin123`)
 
 ## 2. Smart Aviator Engine & Rules (`main.py`)
-- **Bet-Size Detector:** Total round bets ≤ 50 Coins allows up to `20.00x`; bets > 50 Coins caps crash at `<= 5.00x`.
+- **4-Tier Bet-Size Detector:** `<=10` coins → up to `20.00x`; `<=100` coins → up to `16.00x`; `<1000` (and `<=5000`) → max `10.00x`; `>5000` coins (all users combined) → House Cap Lock (`<= 5.00x`).
 - **Zero-Repeat Unique Bot:** Checks last 25 rounds so no decimal crash multiplier ever repeats.
 - **16-Second Idle Fail-Safe:** If Admin unchecks Auto-Bot and leaves/stays idle for 16s, server automatically re-enables Auto-Bot to prevent house loss.
 - **User Profit % & Ban System:** Tracks `total_bet` and `total_won` per user, displays Profit % in Admin Panel, and triggers instant `"Your account has been suspended"` modal in game & login.

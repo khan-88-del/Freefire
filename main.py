@@ -77,16 +77,37 @@ MAX_MULTIPLIER_CAP = 100.00
 DEFAULT_MAX_ROUND_PAYOUT = 50000
 HIGH_BET_THRESHOLD = 50  # <= 50 coins: up to 20x | > 50 coins: strictly <= 5.00x
 
-def generate_unique_crash(history, active_bets=0):
+def get_tier_max_multiplier(active_bets, max_payout=DEFAULT_MAX_ROUND_PAYOUT):
+    bets = float(active_bets)
+    if bets > 5000:
+        safe_cap = math.floor((float(max_payout) / bets) * 100) / 100 if max_payout > 0 else 5.00
+        return round(max(1.00, min(5.00, safe_cap)), 2)
+    elif bets > 100:
+        # 100 se zyada aur 1000 se kam (ya 5000 tak): 10.00x se upar nahi
+        return 10.00
+    elif bets > 10:
+        # 100 coin tak: 16.00x tak
+        return 16.00
+    else:
+        # Sirf 10 coin (ya 0): 20.00x tak
+        return 20.00
+
+def generate_unique_crash(history, active_bets=0, max_payout=DEFAULT_MAX_ROUND_PAYOUT):
     """
-    1. Low bets (<= 50 coins): allows 1.00x up to 20.00x.
-    2. High bets (> 50 coins): strictly caps at <= 5.00x so house never loses.
-    3. Never repeats any number from recent history (strictly unique every round).
+    4-Tier Bet Detector + Zero-Repeat CSPRNG:
+    - total_bets > 5000: Cap lock (max 5.00x & payout cap)
+    - total_bets < 1000 (>100): max 10.00x
+    - total_bets <= 100 (>10): max 16.00x
+    - total_bets <= 10: max 20.00x
+    Never repeats any number from last 25 rounds.
     """
     recent = {round(float(x), 2) for x in (history or [])[:25]}
-    max_allowed = 5.00 if float(active_bets) > HIGH_BET_THRESHOLD else 20.00
+    max_allowed = get_tier_max_multiplier(active_bets, max_payout)
 
-    for _ in range(120):
+    if max_allowed <= 1.00:
+        return 1.00
+
+    for _ in range(150):
         R = secrets.randbelow(10**9) / 10**9
         raw = 0.97 / (1.0 - R)
         if raw < 1.0:
@@ -94,20 +115,18 @@ def generate_unique_crash(history, active_bets=0):
         else:
             candidate = math.floor(raw * 100) / 100
             if candidate > max_allowed:
-                # Re-map uniformly with 2-decimal precision inside [1.02, max_allowed]
-                span_cents = int((max_allowed - 1.02) * 100)
-                candidate = round(1.02 + (secrets.randbelow(max(1, span_cents)) / 100.0), 2)
+                span_cents = max(1, int((max_allowed - 1.01) * 100))
+                candidate = round(1.01 + (secrets.randbelow(span_cents) / 100.0), 2)
 
         candidate = round(min(candidate, max_allowed), 2)
         if candidate not in recent:
             return candidate
 
-    # Guaranteed fallback unique value
-    for cents in range(101, int(max_allowed * 100)):
+    for cents in range(101, int(max_allowed * 100) + 1):
         val = round(cents / 100.0, 2)
         if val not in recent:
             return val
-    return 1.03
+    return 1.00
 
 def compute_exp_multiplier(elapsed_sec, max_cap=MAX_MULTIPLIER_CAP):
     t = max(0.0, float(elapsed_sec))
@@ -172,13 +191,13 @@ def get_game_state(include_secret=False):
                 next_cp = round(manual_next, 2)
                 manual_next = 0.0
             elif bot_enabled:
-                next_cp = generate_unique_crash(history, active_bets)
+                next_cp = generate_unique_crash(history, active_bets, max_payout)
             else:
                 next_cp = 5.00 if active_bets > HIGH_BET_THRESHOLD else 20.00
 
             # Enforce Bet-Size Detector rule even on bot
             if active_bets > HIGH_BET_THRESHOLD and next_cp > 5.00 and manual_next == 0.0:
-                next_cp = generate_unique_crash(history, active_bets)
+                next_cp = generate_unique_crash(history, active_bets, max_payout)
 
             # House Liquidity Protection Cap
             if active_bets > 0 and max_payout > 0:
@@ -197,9 +216,10 @@ def get_game_state(include_secret=False):
         elapsed_fly = max(0.0, now - phase_start)
         curr_mult = compute_exp_multiplier(elapsed_fly)
 
-        # Live Bet-Size Detector protection (if total bets > 50, never cross 5.00x)
-        if active_bets > HIGH_BET_THRESHOLD and curr_mult >= 5.00 and crash_point > 5.00:
-            crash_point = 5.00
+        # Live 4-Tier Bet-Size Detector protection
+        tier_cap = get_tier_max_multiplier(active_bets, max_payout)
+        if curr_mult >= tier_cap and crash_point > tier_cap:
+            crash_point = tier_cap
 
         if active_bets > 0 and max_payout > 0 and (active_bets * curr_mult) >= max_payout:
             urgent_stop = True
@@ -360,10 +380,12 @@ def api_aviator_bet():
     curr_exposure = float(live_data.get("active_round_bets", 0)) + amount
     updates = {"active_round_bets": curr_exposure}
 
-    # Immediately re-evaluate crash_point if high bet (>50) just entered during WAITING
-    if g["phase"] == "WAITING" and curr_exposure > HIGH_BET_THRESHOLD and float(live_data.get("manual_next_crash", 0)) == 0.0:
-        if float(live_data.get("crash_point", 2.0)) > 5.00:
-            updates["crash_point"] = generate_unique_crash(live_data.get("history") or [], curr_exposure)
+    # Immediately re-evaluate crash_point when total bets enter a stricter tier during WAITING
+    if g["phase"] == "WAITING" and float(live_data.get("manual_next_crash", 0)) == 0.0:
+        max_p = float(live_data.get("max_round_payout", DEFAULT_MAX_ROUND_PAYOUT))
+        tier_cap = get_tier_max_multiplier(curr_exposure, max_p)
+        if float(live_data.get("crash_point", 2.0)) > tier_cap:
+            updates["crash_point"] = generate_unique_crash(live_data.get("history") or [], curr_exposure, max_p)
 
     live_ref.update(updates)
 
@@ -638,7 +660,7 @@ ADMIN_DASHBOARD_HTML = """
         Active Bets: <b id="activeBetsVal" style="color:#00e5ff;">{{ game.active_round_bets|int }} Coins</b>
       </div>
       <div style="font-size:11px;color:#64748b;margin-top:4px;">
-        Detector Rule: Bet ≤ 50 Coins → up to 20x | Bet &gt; 50 Coins → Max 5.00x
+        4-Tier Rule: ≤10 → 20x | ≤100 → 16x | &lt;1000 → 10x | &gt;5000 → Cap Lock (≤5x)
       </div>
     </div>
 
