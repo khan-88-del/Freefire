@@ -1,11 +1,11 @@
 package com.airpay.app
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -16,6 +16,7 @@ class MainActivity : AppCompatActivity() {
 
     private val BASE_URL = "https://grow-fly.onrender.com"
     private var isSyncing = false
+    private var suspendDialogShown = false
 
     private val syncHandler = Handler(Looper.getMainLooper())
     private lateinit var syncRunnable: Runnable
@@ -33,7 +34,7 @@ class MainActivity : AppCompatActivity() {
         val btnLogout = findViewById<TextView>(R.id.btnLogout)
         val liquidView = findViewById<LiquidEngineView>(R.id.liquidView)
 
-        tvUserBadge.text = "$userName • ₹$userBal"
+        tvUserBadge.text = "$userName • $userBal Coins"
 
         btnLogout.setOnClickListener {
             prefs.edit().clear().apply()
@@ -63,6 +64,21 @@ class MainActivity : AppCompatActivity() {
         syncHandler.removeCallbacks(syncRunnable)
     }
 
+    private fun showSuspendDialog() {
+        if (suspendDialogShown || isFinishing) return
+        suspendDialogShown = true
+        getSharedPreferences("airpay_prefs", MODE_PRIVATE).edit().clear().apply()
+        AlertDialog.Builder(this)
+            .setTitle("Account Suspended")
+            .setMessage("Your account has been suspended")
+            .setCancelable(false)
+            .setPositiveButton("OK") { _, _ ->
+                startActivity(Intent(this, LoginActivity::class.java))
+                finish()
+            }
+            .show()
+    }
+
     private fun fetchLiveState(uid: String, badge: TextView, liquidView: LiquidEngineView) {
         if (isSyncing) return
         isSyncing = true
@@ -86,10 +102,7 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (userObj != null) {
                             if (userObj.optBoolean("blocked", false)) {
-                                getSharedPreferences("airpay_prefs", MODE_PRIVATE).edit().clear().apply()
-                                Toast.makeText(this, "Account blocked by Admin", Toast.LENGTH_LONG).show()
-                                startActivity(Intent(this, LoginActivity::class.java))
-                                finish()
+                                showSuspendDialog()
                                 return@runOnUiThread
                             }
                             val liveName = userObj.optString("name", "User")
@@ -98,7 +111,7 @@ class MainActivity : AppCompatActivity() {
                                 .putString("user_name", liveName)
                                 .putInt("user_balance", liveBal)
                                 .apply()
-                            badge.text = "$liveName • ₹$liveBal"
+                            badge.text = "$liveName • $liveBal Coins"
                         }
 
                         if (liquidView.slot1Title != s1Name) {

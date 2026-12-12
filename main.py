@@ -69,28 +69,47 @@ def init_firebase():
 
 init_firebase()
 
-# ==================== AUTHENTIC AVIATOR MATH ENGINE (97% RTP + EXP(0.06 * t)) ====================
+# ==================== AVIATOR ENGINE: BET DETECTOR + UNIQUE BOT + 16s FAILSAFE ====================
 
 BETTING_SECONDS = 25.0
 CRASH_HOLD_SECONDS = 2.4
 MAX_MULTIPLIER_CAP = 100.00
 DEFAULT_MAX_ROUND_PAYOUT = 50000
+HIGH_BET_THRESHOLD = 50  # <= 50 coins: up to 20x | > 50 coins: strictly <= 5.00x
 
-def generate_rtp_crash_point(max_cap=MAX_MULTIPLIER_CAP):
+def generate_unique_crash(history, active_bets=0):
     """
-    97% RTP / 3% House Edge using cryptographically secure CSPRNG:
-    R in [0.0, 1.0), raw_multiplier = 0.97 / (1.0 - R).
-    If raw_multiplier < 1.0 (~3% probability), instant crash at 1.00x.
+    1. Low bets (<= 50 coins): allows 1.00x up to 20.00x.
+    2. High bets (> 50 coins): strictly caps at <= 5.00x so house never loses.
+    3. Never repeats any number from recent history (strictly unique every round).
     """
-    R = secrets.randbelow(10**9) / 10**9
-    raw_multiplier = 0.97 / (1.0 - R)
-    if raw_multiplier < 1.0:
-        return 1.00
-    crash_point = math.floor(raw_multiplier * 100) / 100
-    return round(min(crash_point, max_cap), 2)
+    recent = {round(float(x), 2) for x in (history or [])[:25]}
+    max_allowed = 5.00 if float(active_bets) > HIGH_BET_THRESHOLD else 20.00
+
+    for _ in range(120):
+        R = secrets.randbelow(10**9) / 10**9
+        raw = 0.97 / (1.0 - R)
+        if raw < 1.0:
+            candidate = 1.00
+        else:
+            candidate = math.floor(raw * 100) / 100
+            if candidate > max_allowed:
+                # Re-map uniformly with 2-decimal precision inside [1.02, max_allowed]
+                span_cents = int((max_allowed - 1.02) * 100)
+                candidate = round(1.02 + (secrets.randbelow(max(1, span_cents)) / 100.0), 2)
+
+        candidate = round(min(candidate, max_allowed), 2)
+        if candidate not in recent:
+            return candidate
+
+    # Guaranteed fallback unique value
+    for cents in range(101, int(max_allowed * 100)):
+        val = round(cents / 100.0, 2)
+        if val not in recent:
+            return val
+    return 1.03
 
 def compute_exp_multiplier(elapsed_sec, max_cap=MAX_MULTIPLIER_CAP):
-    """Authentic exponential curve: round(math.exp(0.06 * t), 2)"""
     t = max(0.0, float(elapsed_sec))
     val = round(math.exp(0.06 * t), 2)
     return min(val, max_cap)
@@ -101,8 +120,9 @@ def get_game_state(include_secret=False):
         "round_id": 1,
         "phase": "WAITING",
         "phase_start": now,
-        "crash_point": generate_rtp_crash_point(),
+        "crash_point": 2.34,
         "bot_enabled": True,
+        "bot_disabled_at": 0.0,
         "manual_next_crash": 0.0,
         "urgent_stop": False,
         "last_crash": 1.00,
@@ -126,7 +146,8 @@ def get_game_state(include_secret=False):
     phase = g.get("phase", "WAITING")
     phase_start = float(g.get("phase_start", now))
     bot_enabled = bool(g.get("bot_enabled", True))
-    crash_point = float(g.get("crash_point", g.get("target_crash", 2.15)))
+    bot_disabled_at = float(g.get("bot_disabled_at", 0.0))
+    crash_point = float(g.get("crash_point", 2.15))
     manual_next = float(g.get("manual_next_crash", 0.0))
     urgent_stop = bool(g.get("urgent_stop", False))
     round_id = int(g.get("round_id", 1))
@@ -135,6 +156,12 @@ def get_game_state(include_secret=False):
     max_payout = float(g.get("max_round_payout", DEFAULT_MAX_ROUND_PAYOUT))
 
     changed = False
+
+    # 16-Second Fail-Safe: If admin turned off Auto-Bot and stayed idle > 16s, auto-enable Bot!
+    if not bot_enabled and bot_disabled_at > 0 and (now - bot_disabled_at) >= 16.0:
+        bot_enabled = True
+        bot_disabled_at = 0.0
+        changed = True
 
     if phase == "WAITING":
         if manual_next >= 1.00:
@@ -145,9 +172,13 @@ def get_game_state(include_secret=False):
                 next_cp = round(manual_next, 2)
                 manual_next = 0.0
             elif bot_enabled:
-                next_cp = generate_rtp_crash_point()
+                next_cp = generate_unique_crash(history, active_bets)
             else:
-                next_cp = MAX_MULTIPLIER_CAP
+                next_cp = 5.00 if active_bets > HIGH_BET_THRESHOLD else 20.00
+
+            # Enforce Bet-Size Detector rule even on bot
+            if active_bets > HIGH_BET_THRESHOLD and next_cp > 5.00 and manual_next == 0.0:
+                next_cp = generate_unique_crash(history, active_bets)
 
             # House Liquidity Protection Cap
             if active_bets > 0 and max_payout > 0:
@@ -166,14 +197,17 @@ def get_game_state(include_secret=False):
         elapsed_fly = max(0.0, now - phase_start)
         curr_mult = compute_exp_multiplier(elapsed_fly)
 
-        # House Liquidity live check
+        # Live Bet-Size Detector protection (if total bets > 50, never cross 5.00x)
+        if active_bets > HIGH_BET_THRESHOLD and curr_mult >= 5.00 and crash_point > 5.00:
+            crash_point = 5.00
+
         if active_bets > 0 and max_payout > 0 and (active_bets * curr_mult) >= max_payout:
             urgent_stop = True
 
         if urgent_stop or curr_mult >= crash_point or curr_mult >= MAX_MULTIPLIER_CAP:
             final_crash = curr_mult if urgent_stop else min(crash_point, MAX_MULTIPLIER_CAP)
             final_crash = round(max(1.00, final_crash), 2)
-            history = ([final_crash] + [round(float(x), 2) for x in history])[:10]
+            history = ([final_crash] + [round(float(x), 2) for x in history])[:25]
             phase = "CRASHED"
             phase_start = now
             last_crash = final_crash
@@ -190,9 +224,9 @@ def get_game_state(include_secret=False):
             if manual_next >= 1.00:
                 crash_point = round(manual_next, 2)
             elif bot_enabled:
-                crash_point = generate_rtp_crash_point()
+                crash_point = generate_unique_crash(history, 0)
             else:
-                crash_point = MAX_MULTIPLIER_CAP
+                crash_point = 20.00
             changed = True
 
     g.update({
@@ -201,6 +235,7 @@ def get_game_state(include_secret=False):
         "phase_start": phase_start,
         "crash_point": crash_point,
         "bot_enabled": bot_enabled,
+        "bot_disabled_at": bot_disabled_at,
         "manual_next_crash": manual_next,
         "urgent_stop": urgent_stop,
         "last_crash": last_crash,
@@ -229,6 +264,11 @@ def _format_public_state(g, now, include_secret):
     elif phase == "CRASHED":
         live_mult = float(g["last_crash"])
 
+    bot_disabled_at = float(g.get("bot_disabled_at", 0.0))
+    bot_auto_resume_in = 0
+    if not bool(g["bot_enabled"]) and bot_disabled_at > 0:
+        bot_auto_resume_in = max(0, int(math.ceil(16.0 - (now - bot_disabled_at))))
+
     res = {
         "round_id": int(g["round_id"]),
         "phase": phase,
@@ -238,11 +278,12 @@ def _format_public_state(g, now, include_secret):
         "wait_remaining": wait_rem,
         "live_multiplier": live_mult,
         "bot_enabled": bool(g["bot_enabled"]),
+        "bot_auto_resume_in": bot_auto_resume_in,
+        "active_round_bets": float(g.get("active_round_bets", 0)),
         "last_crash": float(g["last_crash"]),
         "max_round_payout": int(g.get("max_round_payout", DEFAULT_MAX_ROUND_PAYOUT)),
         "history": (g.get("history") or [])[:10]
     }
-    # Never expose crash_point to clients before crash occurs
     if include_secret or phase == "CRASHED":
         res["crash_point"] = float(g["crash_point"])
     return res
@@ -295,17 +336,16 @@ def api_aviator_bet():
     if not u:
         return jsonify({"success": False, "message": "User not found"}), 404
     if u.get("blocked", False):
-        return jsonify({"success": False, "message": "Account blocked"}), 403
+        return jsonify({"success": False, "suspended": True, "message": "Your account has been suspended"}), 403
 
     bal = int(u.get("balance", 0))
     if bal < amount:
         return jsonify({"success": False, "message": "Insufficient coins", "balance": bal}), 400
 
-    # Atomic coin deduction
     new_bal = bal - amount
-    u_ref.update({"balance": new_bal})
+    total_bet = int(u.get("total_bet", 0)) + amount
+    u_ref.update({"balance": new_bal, "total_bet": total_bet})
 
-    # Record active bet on server so cashout is 100% verified
     bet_key = f"{uid}_{slot_idx}"
     db.reference(f"active_bets/{target_round_id}/{bet_key}").set({
         "uid": uid,
@@ -315,10 +355,17 @@ def api_aviator_bet():
         "placed_at": time.time()
     })
 
-    # Track total round exposure for House Liquidity Protection
     live_ref = db.reference("aviator_live")
-    curr_exposure = float((live_ref.get() or {}).get("active_round_bets", 0))
-    live_ref.update({"active_round_bets": curr_exposure + amount})
+    live_data = live_ref.get() or {}
+    curr_exposure = float(live_data.get("active_round_bets", 0)) + amount
+    updates = {"active_round_bets": curr_exposure}
+
+    # Immediately re-evaluate crash_point if high bet (>50) just entered during WAITING
+    if g["phase"] == "WAITING" and curr_exposure > HIGH_BET_THRESHOLD and float(live_data.get("manual_next_crash", 0)) == 0.0:
+        if float(live_data.get("crash_point", 2.0)) > 5.00:
+            updates["crash_point"] = generate_unique_crash(live_data.get("history") or [], curr_exposure)
+
+    live_ref.update(updates)
 
     return jsonify({
         "success": True,
@@ -342,6 +389,11 @@ def api_aviator_cashout():
     if not uid:
         return jsonify({"success": False, "message": "Invalid user"}), 401
 
+    u_ref = db.reference(f"users/{uid}")
+    u = u_ref.get() or {}
+    if u.get("blocked", False):
+        return jsonify({"success": False, "suspended": True, "message": "Your account has been suspended"}), 403
+
     g = get_game_state(include_secret=True)
     round_id = g["round_id"]
     phase = g["phase"]
@@ -357,12 +409,10 @@ def api_aviator_cashout():
 
     bet_amount = int(bet_rec.get("amount", 0))
 
-    # Validate round is FLYING and cashout_multiplier < crash_point
     if phase != "FLYING":
         return jsonify({"success": False, "message": f"Crashed at {g['last_crash']:.2f}x!"}), 400
 
     server_live_mult = float(g["live_multiplier"])
-    # Allow slight network latency tolerance (<= server_live_mult) while strictly enforcing < crash_point
     effective_mult = round(min(client_mult, server_live_mult), 2)
     if effective_mult <= 1.00:
         effective_mult = round(server_live_mult, 2)
@@ -378,11 +428,10 @@ def api_aviator_cashout():
         "payout": win_coins
     })
 
-    u_ref = db.reference(f"users/{uid}")
-    u = u_ref.get() or {}
     bal = int(u.get("balance", 0))
+    total_won = int(u.get("total_won", 0)) + win_coins
     new_bal = bal + win_coins
-    u_ref.update({"balance": new_bal})
+    u_ref.update({"balance": new_bal, "total_won": total_won})
 
     return jsonify({
         "success": True,
@@ -404,13 +453,15 @@ def api_user_sync(uid):
     u = db.reference(f"users/{uid}").get()
     if not u:
         return jsonify({"success": False, "deleted": True}), 404
+    is_blocked = bool(u.get("blocked", False))
     return jsonify({
         "success": True,
         "user": {
             "uid": uid,
             "name": u.get("name", "User"),
             "balance": int(u.get("balance", 0)),
-            "blocked": u.get("blocked", False)
+            "blocked": is_blocked,
+            "suspend_message": "Your account has been suspended" if is_blocked else ""
         },
         "config": get_config()
     })
@@ -449,6 +500,8 @@ def api_register():
         "phone": phone,
         "password_hash": generate_password_hash(password),
         "balance": 0,
+        "total_bet": 0,
+        "total_won": 0,
         "blocked": False
     })
 
@@ -477,7 +530,7 @@ def api_login():
     for uid, u in all_users.items():
         if u.get("email") == identifier or (len(clean_phone) == 10 and u.get("phone") == clean_phone):
             if u.get("blocked", False):
-                return jsonify({"success": False, "message": "Aapka account Admin dwara block kiya gaya hai"}), 403
+                return jsonify({"success": False, "suspended": True, "message": "Your account has been suspended"}), 403
             if check_password_hash(u.get("password_hash", ""), password):
                 return jsonify({
                     "success": True,
@@ -556,7 +609,10 @@ ADMIN_DASHBOARD_HTML = """
   .hist-wrap { display:flex; flex-wrap:wrap; gap:6px; }
   .hist-pill { background:#0f172a; padding:6px 10px; border-radius:999px; font-size:12px; font-weight:800; color:#38bdf8; border:1px solid #1e293b; }
   .user-item { background:#0f172a; padding:14px; border-radius:12px; margin-bottom:10px; border:1px solid #1e293b; }
-  .user-head { display:flex; justify-content:space-between; font-weight:700; margin-bottom:4px; }
+  .user-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; margin-bottom:6px; }
+  .profit-badge { font-size:12px; font-weight:900; padding:3px 8px; border-radius:8px; }
+  .prof-pos { background:rgba(52,211,153,0.15); color:#34d399; }
+  .prof-neg { background:rgba(248,113,113,0.15); color:#f87171; }
   .user-sub { font-size:13px; color:#94a3b8; margin-bottom:10px; }
   .row { display:flex; gap:8px; align-items:center; }
   .row input { margin-bottom:0; }
@@ -572,12 +628,18 @@ ADMIN_DASHBOARD_HTML = """
   {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
 
   <div class="card">
-    <h2>Slot One Live Plane Control (97% RTP Engine)</h2>
+    <h2>Slot One Live Control & Bet Detector</h2>
 
     <div class="live-box">
       <div class="live-phase" id="livePhase">{{ game.phase }}</div>
       <div class="live-mult" id="liveMult">{{ "%.2f"|format(game.live_multiplier) }}x</div>
-      <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Secret Round Crash Point: <b id="targetVal" style="color:#ffd600;">{{ "%.2f"|format(game.crash_point) }}x</b></div>
+      <div style="font-size:12px;color:#94a3b8;margin-top:4px;">
+        Crash Point: <b id="targetVal" style="color:#ffd600;">{{ "%.2f"|format(game.crash_point) }}x</b> •
+        Active Bets: <b id="activeBetsVal" style="color:#00e5ff;">{{ game.active_round_bets|int }} Coins</b>
+      </div>
+      <div style="font-size:11px;color:#64748b;margin-top:4px;">
+        Detector Rule: Bet ≤ 50 Coins → up to 20x | Bet &gt; 50 Coins → Max 5.00x
+      </div>
     </div>
 
     <form method="POST" action="/admin/aviator-control">
@@ -597,13 +659,19 @@ ADMIN_DASHBOARD_HTML = """
       <button type="submit" name="action" value="set_custom" class="btn btn-cyan">Set Next</button>
     </form>
 
-    <form method="POST" action="/admin/aviator-control" class="bot-row">
+    <form method="POST" action="/admin/aviator-control" class="bot-row" id="botForm">
       <div>
-        <div style="font-weight:700;font-size:14px;">🤖 Auto-Bot (97% RTP CSPRNG)</div>
-        <div style="font-size:12px;color:#94a3b8;">Tick karne par bot 0.97/(1-R) formula se auto crash karega</div>
+        <div style="font-weight:700;font-size:14px;">🤖 Auto-Bot (Unique Non-Repeating + 16s Fail-Safe)</div>
+        <div id="botSubText" style="font-size:12px;color:#94a3b8;">
+          {% if game.bot_enabled %}
+            Active: Har baar bilkul alag random number par crash karega
+          {% else %}
+            OFF: Agar admin idle raha to {{ game.bot_auto_resume_in }}s me auto ON hoga
+          {% endif %}
+        </div>
       </div>
       <input type="hidden" name="action" value="toggle_bot">
-      <input type="checkbox" name="bot_enabled" onchange="this.form.submit()" {{ 'checked' if game.bot_enabled else '' }}>
+      <input type="checkbox" id="botCheckbox" name="bot_enabled" onchange="this.form.submit()" {{ 'checked' if game.bot_enabled else '' }}>
     </form>
 
     <form method="POST" action="/admin/aviator-control" class="row" style="margin-bottom:14px;">
@@ -633,18 +701,24 @@ ADMIN_DASHBOARD_HTML = """
   <div class="card">
     <h2>Registered Users ({{ users|length }})</h2>
     {% for uid, u in users.items() %}
+    {% set t_bet = u.total_bet or 0 %}
+    {% set t_won = u.total_won or 0 %}
+    {% set net = t_won - t_bet %}
+    {% set profit_pct = ((net * 100.0 / t_bet)|round|int) if t_bet > 0 else 0 %}
     <div class="user-item">
       <div class="user-head">
-        <span>{{ u.name }}</span>
-        <span style="color:#ffd600;">{{ u.balance or 0 }} Coins</span>
+        <span>{{ u.name }} • <b style="color:#ffd600;">{{ u.balance or 0 }} Coins</b></span>
+        <span class="profit-badge {{ 'prof-pos' if profit_pct >= 0 else 'prof-neg' }}">
+          Profit: {{ '+' if profit_pct >= 0 else '' }}{{ profit_pct }}%
+        </span>
       </div>
-      <div class="user-sub">{{ u.email }} • {{ u.phone }}</div>
+      <div class="user-sub">{{ u.email }} • {{ u.phone }} | Bet: {{ t_bet }} • Won: {{ t_won }}</div>
       <form class="row" method="POST" action="/admin/update-user">
         <input type="hidden" name="uid" value="{{ uid }}">
         <input type="number" name="balance" value="{{ u.balance or 0 }}" placeholder="Coins">
         <button type="submit" name="action" value="balance" class="btn btn-cyan">Set Coins</button>
         <button type="submit" name="action" value="toggle_block" class="btn btn-red">
-          {{ 'Unblock' if u.blocked else 'Block' }}
+          {{ 'Unban' if u.blocked else 'Ban' }}
         </button>
       </form>
     </div>
@@ -663,7 +737,17 @@ ADMIN_DASHBOARD_HTML = """
       document.getElementById("livePhase").innerText = g.phase + (g.phase === "WAITING" ? ` (${Math.ceil(g.wait_remaining)}s)` : "");
       document.getElementById("liveMult").innerText = parseFloat(g.live_multiplier).toFixed(2) + "x";
       document.getElementById("targetVal").innerText = parseFloat(g.crash_point).toFixed(2) + "x";
+      document.getElementById("activeBetsVal").innerText = Math.round(g.active_round_bets || 0) + " Coins";
       document.getElementById("adminHist").innerHTML = (g.history || []).map(x => `<span class="hist-pill">${parseFloat(x).toFixed(2)}x</span>`).join("");
+
+      const cb = document.getElementById("botCheckbox");
+      const sub = document.getElementById("botSubText");
+      if (cb) cb.checked = !!g.bot_enabled;
+      if (sub) {
+        sub.innerText = g.bot_enabled
+          ? "Active: Har baar bilkul alag random number par crash karega"
+          : `OFF: Agar admin idle raha to ${g.bot_auto_resume_in}s me auto ON hoga`;
+      }
     } catch(e) {}
   }, 600);
 </script>
@@ -718,36 +802,43 @@ def admin_aviator_control():
     g = get_game_state(include_secret=True)
     action = request.form.get("action")
     preset = request.form.get("preset")
+    now = time.time()
+
+    # Any admin action resets idle timer if bot is disabled
+    idle_reset = {"bot_disabled_at": now} if not g["bot_enabled"] else {}
 
     if action == "urgent_stop":
-        ref.update({"urgent_stop": True})
+        ref.update({"urgent_stop": True, **idle_reset})
         get_game_state(include_secret=True)
         return redirect(url_for("admin_dashboard", msg="🛑 URGENT STOP: Plane crashed immediately!"))
 
     elif preset:
         val = round(float(preset), 2)
         if g["phase"] == "FLYING":
-            ref.update({"crash_point": val, "manual_next_crash": val})
+            ref.update({"crash_point": val, "manual_next_crash": val, **idle_reset})
         else:
-            ref.update({"manual_next_crash": val, "crash_point": val})
+            ref.update({"manual_next_crash": val, "crash_point": val, **idle_reset})
         return redirect(url_for("admin_dashboard", msg=f"Next match crash set to {val:.2f}x!"))
 
     elif action == "set_custom":
         val = round(max(1.00, min(MAX_MULTIPLIER_CAP, float(request.form.get("custom_crash", 1.50)))), 2)
         if g["phase"] == "FLYING":
-            ref.update({"crash_point": val, "manual_next_crash": val})
+            ref.update({"crash_point": val, "manual_next_crash": val, **idle_reset})
         else:
-            ref.update({"manual_next_crash": val, "crash_point": val})
+            ref.update({"manual_next_crash": val, "crash_point": val, **idle_reset})
         return redirect(url_for("admin_dashboard", msg=f"Custom crash set to {val:.2f}x!"))
 
     elif action == "toggle_bot":
         enabled = request.form.get("bot_enabled") == "on"
-        ref.update({"bot_enabled": enabled})
-        return redirect(url_for("admin_dashboard", msg=f"Auto-Bot {'Enabled' if enabled else 'Disabled'}!"))
+        ref.update({
+            "bot_enabled": enabled,
+            "bot_disabled_at": 0.0 if enabled else now
+        })
+        return redirect(url_for("admin_dashboard", msg=f"Auto-Bot {'Enabled' if enabled else 'Disabled (16s Fail-Safe Active)'}!"))
 
     elif action == "set_payout_cap":
         cap = max(100, int(request.form.get("max_round_payout", DEFAULT_MAX_ROUND_PAYOUT)))
-        ref.update({"max_round_payout": cap})
+        ref.update({"max_round_payout": cap, **idle_reset})
         return redirect(url_for("admin_dashboard", msg=f"Max Round Payout Cap set to {cap} Coins!"))
 
     return redirect(url_for("admin_dashboard"))
@@ -777,7 +868,7 @@ def admin_update_user():
         elif action == "toggle_block":
             curr = user_ref.get() or {}
             user_ref.update({"blocked": not curr.get("blocked", False)})
-            return redirect(url_for("admin_dashboard", msg="User status changed!"))
+            return redirect(url_for("admin_dashboard", msg="User ban status updated!"))
     return redirect(url_for("admin_dashboard"))
 
 @app.route("/admin/logout")

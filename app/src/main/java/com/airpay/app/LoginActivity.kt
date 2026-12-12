@@ -124,7 +124,16 @@ class LoginActivity : AppCompatActivity() {
                         startActivity(Intent(this, MainActivity::class.java))
                         finish()
                     } else {
-                        Toast.makeText(this, json.optString("message", "Error"), Toast.LENGTH_LONG).show()
+                        val msg = json.optString("message", "Error")
+                        if (json.optBoolean("suspended", false) || msg.contains("suspended", true)) {
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("Account Suspended")
+                                .setMessage("Your account has been suspended")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        } else {
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             } catch (e: Exception) {

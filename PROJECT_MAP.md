@@ -7,15 +7,15 @@
 - Firebase DB: `grow-98676` (Embedded split-key auth in `main.py`)
 - Admin Panel: https://grow-fly.onrender.com/admin (Default password: `admin123`)
 
-## 2. Authentic Aviator Mathematical Model (`main.py`)
-- **97% RTP / 3% House Edge:** `R = secrets.randbelow(10**9) / 10**9`, `raw = 0.97 / (1.0 - R)`, `crash_point = 1.00` if `< 1.0` else `floor(raw * 100) / 100` (capped at `100.00x`, never sent to clients before crash).
-- **Exponential Progression:** `round(math.exp(0.06 * t), 2)` synced between server `phase_start` and frontend `requestAnimationFrame`.
-- **Atomic Bet & Cashout:** `/api/aviator/bet` deducts min 10 coins and records active bet in `active_bets/<round_id>/<uid>_<slot>`; `/api/aviator/cashout` verifies `effective_mult < crash_point` and credits `math.floor(bet * effective_mult)`.
-- **House Liquidity Cap:** Configurable `MAX_ROUND_PAYOUT` in Admin Panel caps crash point if total round exposure approaches payout limit.
+## 2. Smart Aviator Engine & Rules (`main.py`)
+- **Bet-Size Detector:** Total round bets ≤ 50 Coins allows up to `20.00x`; bets > 50 Coins caps crash at `<= 5.00x`.
+- **Zero-Repeat Unique Bot:** Checks last 25 rounds so no decimal crash multiplier ever repeats.
+- **16-Second Idle Fail-Safe:** If Admin unchecks Auto-Bot and leaves/stays idle for 16s, server automatically re-enables Auto-Bot to prevent house loss.
+- **User Profit % & Ban System:** Tracks `total_bet` and `total_won` per user, displays Profit % in Admin Panel, and triggers instant `"Your account has been suspended"` modal in game & login.
 
 ## 3. Android App Structure (`com.airpay.app`)
 - `SplashActivity.kt` -> 4.5s timer, 9:16 `splash_bg.png`, thick yellow progress bar, routes to `LoginActivity`
-- `LoginActivity.kt` -> Login & Registration connected to `https://grow-fly.onrender.com`
-- `MainActivity.kt` + `LiquidEngineView.kt` -> Slot One only + 2s live sync + responsive DP UI
-- `WebGameActivity.kt` + `assets/slot1.html` -> Status-bar safe (`fitsSystemWindows`) in-app Aviator game with 2 stacked long green bet tiles, `Insufficient coins` red alert, and server-synced `Math.exp(0.06 * t)` cashout
+- `LoginActivity.kt` -> Login & Registration with `"Your account has been suspended"` alert on banned users
+- `MainActivity.kt` + `LiquidEngineView.kt` -> Clean single **Slot One** launcher card (all extra liquid glass buttons removed) + 2s live sync + instant suspend modal
+- `WebGameActivity.kt` + `assets/slot1.html` -> Status-bar safe in-app Aviator game with 2 stacked long green bet tiles, `Insufficient coins` red warning, live `Math.exp(0.06 * t)` cashout, and instant suspend overlay
 - CI/CD: `.github/workflows/build.yml` (Google Maven mirror + Gradle cache)

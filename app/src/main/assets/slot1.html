@@ -175,6 +175,15 @@
 </head>
 <body>
 
+  <div id="suspendOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:9999;align-items:center;justify-content:center;padding:20px;">
+    <div style="background:#161d2b;border:2px solid #ef4444;border-radius:18px;padding:24px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+      <div style="font-size:38px;margin-bottom:10px;">🚫</div>
+      <div style="font-size:19px;font-weight:900;color:#ff2e4c;margin-bottom:8px;">Your account has been suspended</div>
+      <div style="font-size:13px;color:#94a3b8;">Contact administrator for support.</div>
+    </div>
+  </div>
+
+
   <div class="top-wallet-bar">
     <div class="wallet-left">
       <span class="wallet-label">Total Coins</span>
@@ -503,6 +512,7 @@
       const r = await fetch(API_BASE + "/api/user/" + USER_UID);
       const d = await r.json();
       if (d.success && d.user) {
+        if (d.user.blocked) { document.getElementById("suspendOverlay").style.display = "flex"; return; }
         totalCoins = parseInt(d.user.balance || "0", 10);
         updateWalletUI();
       }
