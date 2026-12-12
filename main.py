@@ -3,7 +3,9 @@ import json
 import re
 import time
 import math
+import string
 import secrets
+from datetime import datetime, timezone, timedelta
 from flask import Flask, request, jsonify, render_template_string, session, redirect, url_for
 from werkzeug.security import generate_password_hash, check_password_hash
 import firebase_admin
@@ -11,7 +13,7 @@ from firebase_admin import credentials, db
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.secret_key = os.environ.get("SECRET_KEY", "airpay-growfly-super-secret-2026")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASS", "admin123")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASS", "atif809047")
 
 POSSIBLE_URLS = [
     os.environ.get("FIREBASE_DB_URL", "").strip(),
@@ -68,6 +70,38 @@ def init_firebase():
             db_error = str(e)
 
 init_firebase()
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+def ist_time_str():
+    return datetime.now(IST).strftime("%d %b, %I:%M %p")
+
+def generate_tsnuid(existing_users=None):
+    """Generates an 8-character uppercase alphanumeric ID (letters + digits mixed)."""
+    letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    digits = "23456789"
+    pool = letters + digits
+    used = {str(u.get("tsnuid", "")).upper() for u in (existing_users or {}).values() if isinstance(u, dict)}
+    for _ in range(100):
+        chars = [secrets.choice(letters), secrets.choice(digits)]
+        chars += [secrets.choice(pool) for _ in range(6)]
+        # Secure shuffle
+        for i in range(len(chars) - 1, 0, -1):
+            j = secrets.randbelow(i + 1)
+            chars[i], chars[j] = chars[j], chars[i]
+        code = "".join(chars)
+        if code not in used:
+            return code
+    return "TSN" + str(secrets.randbelow(89999) + 10000)
+
+def ensure_user_tsnuid(uid, u):
+    tsn = str(u.get("tsnuid", "")).strip()
+    if len(tsn) == 8:
+        return tsn
+    tsn = generate_tsnuid()
+    if db_ready and uid:
+        db.reference(f"users/{uid}").update({"tsnuid": tsn})
+    return tsn
 
 # ==================== AVIATOR ENGINE: 4-TIER DETECTOR + UNIQUE BOT + 16s FAILSAFE ====================
 
@@ -310,7 +344,7 @@ def get_config():
         pass
     return default_cfg
 
-# ==================== SUPPORT CHAT RELAY APIS (300ms FAST POLL + PHONE STORAGE) ====================
+# ==================== SUPPORT CHAT RELAY APIS (PHONE HISTORY RESTORE + PHOTOS + SOLVED) ====================
 
 @app.route("/api/support/send", methods=["POST"])
 def api_support_send():
@@ -318,37 +352,64 @@ def api_support_send():
         return jsonify({"success": False}), 500
     data = request.get_json(silent=True) or {}
     uid = str(data.get("uid", "")).strip()
-    sender = str(data.get("sender", "user")).strip()  # "user" or "admin"
+    sender = str(data.get("sender", "user")).strip()
     text = str(data.get("text", "")).strip()
-    if not uid or not text:
+    image_b64 = str(data.get("image", "")).strip()
+    time_str = str(data.get("time_str", "")).strip() or ist_time_str()
+    phone_history = data.get("phone_history")  # Full saved history from user phone restored when user sends msg
+
+    if not uid or (not text and not image_b64):
         return jsonify({"success": False}), 400
 
     now_ms = int(time.time() * 1000)
     thread_ref = db.reference(f"support_chats/{uid}")
     thread_data = thread_ref.get() or {}
 
-    msg_ref = thread_ref.child("messages").push({
-        "sender": sender,
-        "text": text,
-        "ts": now_ms
-    })
+    # Restore full saved phone history back into admin view when user sends a new message
+    if sender == "user" and isinstance(phone_history, list) and len(phone_history) > 0:
+        restored_map = {}
+        for idx, item in enumerate(phone_history[-100:]):
+            if isinstance(item, dict):
+                key = str(item.get("id") or f"r_{idx}_{int(item.get('ts', now_ms))}")
+                key = re.sub(r'[.#$\[\]/]', '_', key)
+                restored_map[key] = {
+                    "sender": str(item.get("sender", "user")),
+                    "text": str(item.get("text", "")),
+                    "image": str(item.get("image", "")),
+                    "time_str": str(item.get("time_str", "")),
+                    "ts": int(item.get("ts", now_ms))
+                }
+        thread_ref.child("messages").set(restored_map)
+        msg_key = f"u_{now_ms}"
+    else:
+        msg_ref = thread_ref.child("messages").push({
+            "sender": sender,
+            "text": text,
+            "image": image_b64,
+            "time_str": time_str,
+            "ts": now_ms
+        })
+        msg_key = msg_ref.key
 
+    preview = text if text else "📷 Photo"
     if sender == "user":
         unread_admin = int(thread_data.get("unread_admin", 0)) + 1
         thread_ref.update({
             "unread_admin": unread_admin,
-            "last_msg": text,
-            "last_ts": now_ms
+            "last_msg": preview,
+            "last_ts": now_ms,
+            "last_time_str": time_str
         })
     else:
         unread_user = int(thread_data.get("unread_user", 0)) + 1
         thread_ref.update({
             "unread_user": unread_user,
-            "last_msg": text,
-            "last_ts": now_ms
+            "last_msg": preview,
+            "last_ts": now_ms,
+            "last_time_str": time_str
         })
 
-    return jsonify({"success": True, "id": msg_ref.key, "ts": now_ms})
+    return jsonify({"success": True, "id": msg_key, "ts": now_ms, "time_str": time_str})
 
 @app.route("/api/support/poll/<uid>", methods=["GET"])
 def api_support_poll(uid):
@@ -365,6 +426,8 @@ def api_support_poll(uid):
                 "id": k,
                 "sender": v.get("sender", "user"),
                 "text": v.get("text", ""),
+                "image": v.get("image", ""),
+                "time_str": v.get("time_str", ""),
                 "ts": int(v.get("ts", 0))
             })
     msgs.sort(key=lambda x: x["ts"])
@@ -379,8 +442,15 @@ def api_support_poll(uid):
     return jsonify({
         "success": True,
         "unread_user": unread_user,
-        "messages": msgs[-80:]
+        "messages": msgs[-100:]
     })
+
+@app.route("/api/support/solve/<uid>", methods=["POST"])
+def api_support_solve(uid):
+    if not db_ready or not uid:
+        return jsonify({"success": False}), 400
+    db.reference(f"support_chats/{uid}").delete()
+    return jsonify({"success": True})
 
 @app.route("/api/admin/support/inbox", methods=["GET"])
 def api_admin_support_inbox():
@@ -400,6 +470,7 @@ def api_admin_support_inbox():
         u = users.get(uid) or {}
         if not u:
             continue
+        tsn = ensure_user_tsnuid(uid, u)
         unread = int(c.get("unread_admin", 0))
         total_unread += unread
         t_bet = int(u.get("total_bet", 0))
@@ -409,6 +480,7 @@ def api_admin_support_inbox():
 
         threads.append({
             "uid": uid,
+            "tsnuid": tsn,
             "name": u.get("name", "User"),
             "email": u.get("email", ""),
             "phone": u.get("phone", ""),
@@ -419,6 +491,7 @@ def api_admin_support_inbox():
             "profit_pct": profit_pct,
             "unread_admin": unread,
             "last_msg": c.get("last_msg", ""),
+            "last_time_str": c.get("last_time_str", ""),
             "last_ts": int(c.get("last_ts", 0))
         })
 
@@ -445,11 +518,14 @@ def api_admin_support_thread(uid):
                 "id": k,
                 "sender": v.get("sender", "user"),
                 "text": v.get("text", ""),
+                "image": v.get("image", ""),
+                "time_str": v.get("time_str", ""),
                 "ts": int(v.get("ts", 0))
             })
     msgs.sort(key=lambda x: x["ts"])
 
     u = db.reference(f"users/{uid}").get() or {}
+    tsn = ensure_user_tsnuid(uid, u)
     t_bet = int(u.get("total_bet", 0))
     t_won = int(u.get("total_won", 0))
     net = t_won - t_bet
@@ -459,6 +535,7 @@ def api_admin_support_thread(uid):
         "success": True,
         "user": {
             "uid": uid,
+            "tsnuid": tsn,
             "name": u.get("name", "User"),
             "email": u.get("email", ""),
             "phone": u.get("phone", ""),
@@ -478,21 +555,27 @@ def api_admin_support_reply():
     data = request.get_json(silent=True) or {}
     uid = str(data.get("uid", "")).strip()
     text = str(data.get("text", "")).strip()
-    if not uid or not text:
+    image_b64 = str(data.get("image", "")).strip()
+    if not uid or (not text and not image_b64):
         return jsonify({"success": False}), 400
 
     now_ms = int(time.time() * 1000)
+    time_str = ist_time_str()
     thread_ref = db.reference(f"support_chats/{uid}")
     t = thread_ref.get() or {}
     thread_ref.child("messages").push({
         "sender": "admin",
         "text": text,
+        "image": image_b64,
+        "time_str": time_str,
         "ts": now_ms
     })
+    preview = text if text else "📷 Photo"
     thread_ref.update({
         "unread_user": int(t.get("unread_user", 0)) + 1,
         "unread_admin": 0,
-        "last_msg": text,
+        "last_msg": preview,
+        "last_time_str": time_str,
         "last_ts": now_ms
     })
     return jsonify({"success": True})
@@ -646,13 +729,17 @@ def api_user_sync(uid):
     u = db.reference(f"users/{uid}").get()
     if not u:
         return jsonify({"success": False, "deleted": True}), 404
+    tsn = ensure_user_tsnuid(uid, u)
     is_blocked = bool(u.get("blocked", False))
     t = db.reference(f"support_chats/{uid}").get() or {}
     return jsonify({
         "success": True,
         "user": {
             "uid": uid,
+            "tsnuid": tsn,
             "name": u.get("name", "User"),
+            "email": u.get("email", ""),
+            "phone": u.get("phone", ""),
             "balance": int(u.get("balance", 0)),
             "blocked": is_blocked,
             "unread_sms": int(t.get("unread_user", 0)),
@@ -689,7 +776,10 @@ def api_register():
         if u.get("phone") == phone:
             return jsonify({"success": False, "message": "Mobile number already registered"}), 409
 
+    tsnuid = generate_tsnuid(all_users)
+
     new_user = users_ref.push({
+        "tsnuid": tsnuid,
         "name": name,
         "email": email,
         "phone": phone,
@@ -703,7 +793,14 @@ def api_register():
     return jsonify({
         "success": True,
         "message": "Registration successful",
-        "user": {"uid": new_user.key, "name": name, "email": email, "phone": phone, "balance": 0},
+        "user": {
+            "uid": new_user.key,
+            "tsnuid": tsnuid,
+            "name": name,
+            "email": email,
+            "phone": phone,
+            "balance": 0
+        },
         "config": get_config()
     }), 201
 
@@ -723,15 +820,17 @@ def api_login():
     all_users = users_ref.get() or {}
 
     for uid, u in all_users.items():
-        if u.get("email") == identifier or (len(clean_phone) == 10 and u.get("phone") == clean_phone):
+        if u.get("email") == identifier or (len(clean_phone) == 10 and u.get("phone") == clean_phone) or str(u.get("tsnuid", "")).lower() == identifier:
             if u.get("blocked", False):
                 return jsonify({"success": False, "suspended": True, "message": "Your account has been suspended"}), 403
             if check_password_hash(u.get("password_hash", ""), password):
+                tsn = ensure_user_tsnuid(uid, u)
                 return jsonify({
                     "success": True,
                     "message": "Login successful",
                     "user": {
                         "uid": uid,
+                        "tsnuid": tsn,
                         "name": u.get("name"),
                         "email": u.get("email"),
                         "phone": u.get("phone"),
@@ -765,7 +864,7 @@ ADMIN_LOGIN_HTML = """
 <body>
 <form class="card" method="POST" action="/admin">
   <h2>airpay Admin</h2>
-  <p>Enter Admin Password (default: admin123)</p>
+  <p>Enter Admin Password</p>
   {% if error %}<div class="err">{{ error }}</div>{% endif %}
   <input type="password" name="password" placeholder="Admin Password" required>
   <button type="submit">Unlock Dashboard</button>
@@ -832,6 +931,7 @@ ADMIN_DASHBOARD_HTML = """
   .hist-pill { background:#0f172a; padding:6px 10px; border-radius:999px; font-size:12px; font-weight:800; color:#38bdf8; border:1px solid #1e293b; }
   .user-item { background:#0f172a; padding:14px; border-radius:12px; margin-bottom:10px; border:1px solid #1e293b; }
   .user-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; margin-bottom:6px; }
+  .tsn-tag { background:#1e293b; color:#00e5ff; font-size:11px; font-weight:900; padding:2px 7px; border-radius:6px; letter-spacing:0.6px; }
   .profit-badge { font-size:12px; font-weight:900; padding:3px 8px; border-radius:8px; }
   .prof-pos { background:rgba(52,211,153,0.15); color:#34d399; }
   .prof-neg { background:rgba(248,113,113,0.15); color:#f87171; }
@@ -840,7 +940,6 @@ ADMIN_DASHBOARD_HTML = """
   .row input { margin-bottom:0; }
   .msg { background:#065f46; color:#34d399; padding:12px; border-radius:10px; margin-bottom:14px; font-size:14px; }
 
-  /* Mail Inbox & Full User Profile Chat Modal */
   .modal-bg {
     display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85);
     z-index:999; padding:14px; overflow-y:auto;
@@ -858,12 +957,14 @@ ADMIN_DASHBOARD_HTML = """
   .thread-item.unread { border-color:#ef4444; background:#231318; }
   .chat-box {
     background:#0b0e14; border:1px solid #1e293b; border-radius:12px;
-    height:240px; overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:8px;
+    height:260px; overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:8px;
     margin-bottom:10px;
   }
-  .c-msg { max-width:80%; padding:8px 12px; border-radius:12px; font-size:13px; line-height:1.35; }
+  .c-msg { max-width:82%; padding:8px 12px; border-radius:12px; font-size:13px; line-height:1.35; }
   .c-user { align-self:flex-start; background:#1e293b; color:#fff; }
   .c-admin { align-self:flex-end; background:#ffd600; color:#0b0e14; font-weight:700; }
+  .c-time { font-size:10px; opacity:0.65; margin-top:4px; display:block; }
+  .c-img { max-width:100%; border-radius:8px; margin-bottom:4px; display:block; }
 </style>
 </head>
 <body>
@@ -889,15 +990,15 @@ ADMIN_DASHBOARD_HTML = """
         <button onclick="closeInboxModal()" style="background:none;border:none;color:#94a3b8;font-size:20px;font-weight:900;cursor:pointer;">✕</button>
       </div>
 
-      <!-- Inbox List View -->
       <div id="inboxListView"></div>
 
-      <!-- Selected User Full Profile + Live Chat View -->
       <div id="userChatView" style="display:none;">
         <button onclick="backToInbox()" style="background:#1e293b;color:#00e5ff;border:none;padding:6px 12px;border-radius:8px;font-weight:700;margin-bottom:10px;cursor:pointer;">← Back to All Messages</button>
         <div id="selectedUserProfile" class="user-item"></div>
         <div id="adminChatBox" class="chat-box"></div>
         <div class="row">
+          <label for="adminPhotoInput" style="background:#1e293b;color:#00e5ff;padding:10px 12px;border-radius:10px;margin:0;cursor:pointer;font-weight:800;">📷</label>
+          <input type="file" id="adminPhotoInput" accept="image/*" style="display:none;" onchange="sendAdminPhoto(this)">
           <input type="text" id="adminReplyInput" placeholder="Write reply to user..." onkeydown="if(event.key==='Enter') sendAdminReply()">
           <button onclick="sendAdminReply()" class="btn btn-cyan">Send</button>
         </div>
@@ -978,16 +1079,16 @@ ADMIN_DASHBOARD_HTML = """
 
   <div class="card">
     <h2>Registered Users ({{ users|length }})</h2>
-    <input type="text" id="userSearchInput" oninput="filterUsers()" placeholder="🔍 Search user by Name, Mobile Number, or Email...">
+    <input type="text" id="userSearchInput" oninput="filterUsers()" placeholder="🔍 Search by Name, Mobile Number, Email, or tsnuid...">
     <div id="usersListContainer">
       {% for uid, u in users.items() %}
       {% set t_bet = u.total_bet or 0 %}
       {% set t_won = u.total_won or 0 %}
       {% set net = t_won - t_bet %}
       {% set profit_pct = ((net * 100.0 / t_bet)|round|int) if t_bet > 0 else 0 %}
-      <div class="user-item searchable-user" data-search="{{ (u.name ~ ' ' ~ u.phone ~ ' ' ~ u.email)|lower }}">
+      <div class="user-item searchable-user" data-search="{{ (u.name ~ ' ' ~ u.phone ~ ' ' ~ u.email ~ ' ' ~ (u.tsnuid or ''))|lower }}">
         <div class="user-head">
-          <span>{{ u.name }} • <b style="color:#ffd600;">{{ u.balance or 0 }} Coins</b></span>
+          <span>{{ u.name }} <span class="tsn-tag">{{ u.tsnuid or 'N/A' }}</span> • <b style="color:#ffd600;">{{ u.balance or 0 }} Coins</b></span>
           <span class="profit-badge {{ 'prof-pos' if profit_pct >= 0 else 'prof-neg' }}">
             Profit: {{ '+' if profit_pct >= 0 else '' }}{{ profit_pct }}%
           </span>
@@ -1054,12 +1155,12 @@ ADMIN_DASHBOARD_HTML = """
       const d = await r.json();
       if (!d.success) return;
       const u = d.user;
-      document.getElementById("modalTitle").innerText = u.name + " • Profile & Chat";
+      document.getElementById("modalTitle").innerText = u.name + " (" + u.tsnuid + ")";
       const profCls = u.profit_pct >= 0 ? "prof-pos" : "prof-neg";
       const profSign = u.profit_pct >= 0 ? "+" : "";
       document.getElementById("selectedUserProfile").innerHTML = `
         <div class="user-head">
-          <span>${u.name} • <b style="color:#ffd600;">${u.balance} Coins</b></span>
+          <span>${u.name} <span class="tsn-tag">${u.tsnuid}</span> • <b style="color:#ffd600;">${u.balance} Coins</b></span>
           <span class="profit-badge ${profCls}">Profit: ${profSign}${u.profit_pct}%</span>
         </div>
         <div class="user-sub">${u.email} • ${u.phone}<br>Total Bet: ${u.total_bet} | Total Won: ${u.total_won}</div>
@@ -1072,10 +1173,13 @@ ADMIN_DASHBOARD_HTML = """
       `;
 
       const box = document.getElementById("adminChatBox");
-      const wasBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
-      box.innerHTML = (d.messages || []).map(m =>
-        `<div class="c-msg ${m.sender === 'admin' ? 'c-admin' : 'c-user'}">${m.text}</div>`
-      ).join("") || `<div style="color:#64748b;font-size:12px;text-align:center;margin-top:80px;">No messages yet</div>`;
+      const wasBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 25;
+      box.innerHTML = (d.messages || []).map(m => {
+        const imgTag = m.image ? `<img class="c-img" src="data:image/jpeg;base64,${m.image}">` : "";
+        const txtTag = m.text ? `<div>${m.text}</div>` : "";
+        const timeTag = m.time_str ? `<span class="c-time">${m.time_str}</span>` : "";
+        return `<div class="c-msg ${m.sender === 'admin' ? 'c-admin' : 'c-user'}">${imgTag}${txtTag}${timeTag}</div>`;
+      }).join("") || `<div style="color:#64748b;font-size:12px;text-align:center;margin-top:95px;">No active messages</div>`;
       if (wasBottom) box.scrollTop = box.scrollHeight;
     } catch (e) {}
   }
@@ -1091,6 +1195,33 @@ ADMIN_DASHBOARD_HTML = """
       body: JSON.stringify({ uid: activeChatUid, text: txt })
     });
     await loadUserThread(activeChatUid);
+  }
+
+  function sendAdminPhoto(inputEl) {
+    const file = inputEl.files && inputEl.files[0];
+    if (!file || !activeChatUid) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      const img = new Image();
+      img.onload = async function() {
+        const canvas = document.createElement("canvas");
+        const maxW = 540;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        const b64 = canvas.toDataURL("image/jpeg", 0.65).split(",")[1];
+        await fetch("/api/admin/support/reply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uid: activeChatUid, text: "", image: b64 })
+        });
+        await loadUserThread(activeChatUid);
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    inputEl.value = "";
   }
 
   async function pollInbox() {
@@ -1114,8 +1245,8 @@ ADMIN_DASHBOARD_HTML = """
         list.innerHTML = (d.threads || []).map(t => `
           <div class="thread-item ${t.unread_admin > 0 ? 'unread' : ''}" onclick="openUserChat('${t.uid}')">
             <div>
-              <div style="font-weight:800;font-size:14px;">${t.name} <span style="color:#94a3b8;font-size:12px;">(${t.phone})</span></div>
-              <div style="font-size:12px;color:#cbd5e1;margin-top:3px;">${t.last_msg}</div>
+              <div style="font-weight:800;font-size:14px;">${t.name} <span class="tsn-tag">${t.tsnuid}</span></div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:3px;">${t.last_msg} <span style="color:#64748b;font-size:10px;">${t.last_time_str || ''}</span></div>
             </div>
             ${t.unread_admin > 0 ? `<span style="background:#ef4444;color:#fff;font-size:11px;font-weight:900;padding:3px 8px;border-radius:999px;">${t.unread_admin} new</span>` : `<span style="color:#64748b;font-size:11px;">Open →</span>`}
           </div>
@@ -1208,7 +1339,7 @@ def admin_login():
         if request.form.get("password") == ADMIN_PASSWORD:
             session["is_admin"] = True
             return redirect(url_for("admin_dashboard"))
-        error = "Galat Admin Password"
+        error = "Incorrect Admin Password"
     return render_template_string(ADMIN_LOGIN_HTML, error=error)
 
 @app.route("/admin/dashboard")
@@ -1219,6 +1350,9 @@ def admin_dashboard():
     if db_ready:
         try:
             users = db.reference("users").get() or {}
+            for uid, u in users.items():
+                if isinstance(u, dict) and len(str(u.get("tsnuid", ""))) != 8:
+                    u["tsnuid"] = ensure_user_tsnuid(uid, u)
         except Exception:
             pass
     return render_template_string(

@@ -1,5 +1,6 @@
 package com.airpay.app
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -117,6 +118,9 @@ class LoginActivity : AppCompatActivity() {
                             .putBoolean("is_logged_in", true)
                             .putString("user_name", userObj?.optString("name", ""))
                             .putString("user_uid", userObj?.optString("uid", ""))
+                            .putString("user_tsnuid", userObj?.optString("tsnuid", ""))
+                            .putString("user_email", userObj?.optString("email", ""))
+                            .putString("user_phone", userObj?.optString("phone", ""))
                             .putInt("user_balance", userObj?.optInt("balance", 0) ?: 0)
                             .apply()
 
@@ -126,7 +130,7 @@ class LoginActivity : AppCompatActivity() {
                     } else {
                         val msg = json.optString("message", "Error")
                         if (json.optBoolean("suspended", false) || msg.contains("suspended", true)) {
-                            android.app.AlertDialog.Builder(this)
+                            AlertDialog.Builder(this)
                                 .setTitle("Account Suspended")
                                 .setMessage("Your account has been suspended")
                                 .setPositiveButton("OK", null)

@@ -34,6 +34,11 @@ class MainActivity : AppCompatActivity() {
         val btnLogout = findViewById<TextView>(R.id.btnLogout)
         val liquidView = findViewById<LiquidEngineView>(R.id.liquidView)
 
+        liquidView.userTsnuid = prefs.getString("user_tsnuid", "") ?: ""
+        liquidView.userName = userName
+        liquidView.userEmail = prefs.getString("user_email", "") ?: ""
+        liquidView.userPhone = prefs.getString("user_phone", "") ?: ""
+
         tvUserBadge.text = "$userName • $userBal Coins"
 
         btnLogout.setOnClickListener {
@@ -45,7 +50,7 @@ class MainActivity : AppCompatActivity() {
         syncRunnable = object : Runnable {
             override fun run() {
                 fetchLiveState(userUid, tvUserBadge, liquidView)
-                syncHandler.postDelayed(this, 300L) // 300ms fast live sync
+                syncHandler.postDelayed(this, 300L)
             }
         }
 
@@ -111,18 +116,29 @@ class MainActivity : AppCompatActivity() {
                             }
                             val liveName = userObj.optString("name", "User")
                             val liveBal = userObj.optInt("balance", 0)
+                            val liveTsn = userObj.optString("tsnuid", "")
+                            val liveEmail = userObj.optString("email", "")
+                            val livePhone = userObj.optString("phone", "")
                             val unreadSms = userObj.optInt("unread_sms", 0)
 
                             getSharedPreferences("airpay_prefs", MODE_PRIVATE).edit()
                                 .putString("user_name", liveName)
                                 .putInt("user_balance", liveBal)
+                                .putString("user_tsnuid", liveTsn)
+                                .putString("user_email", liveEmail)
+                                .putString("user_phone", livePhone)
                                 .apply()
                             badge.text = "$liveName • $liveBal Coins"
 
+                            liquidView.userTsnuid = liveTsn
+                            liquidView.userName = liveName
+                            liquidView.userEmail = liveEmail
+                            liquidView.userPhone = livePhone
+
                             if (liquidView.unreadSmsCount != unreadSms) {
                                 liquidView.unreadSmsCount = unreadSms
-                                liquidView.invalidate()
                             }
+                            liquidView.invalidate()
                         }
 
                         if (liquidView.slot1Title != s1Name) {
