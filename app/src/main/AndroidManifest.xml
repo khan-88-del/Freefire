@@ -36,5 +36,11 @@
             android:name=".WebGameActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize" />
+
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="portrait" />
     </application>
 </manifest>

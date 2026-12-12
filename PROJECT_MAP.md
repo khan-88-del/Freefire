@@ -7,14 +7,15 @@
 - Firebase DB: `grow-98676` (Embedded split-key auth in `main.py`)
 - Admin Panel: https://grow-fly.onrender.com/admin (Default password: `admin123`)
 
-## 2. Smart Aviator Engine & Rules (`main.py`)
-- **4-Tier Bet-Size Detector:** `<=10` coins → up to `20.00x`; `<=100` coins → up to `16.00x`; `<1000` (and `<=5000`) → max `10.00x`; `>5000` coins (all users combined) → House Cap Lock (`<= 5.00x`).
-- **Zero-Repeat Unique Bot:** Checks last 25 rounds so no decimal crash multiplier ever repeats.
-- **16-Second Touch/Scroll Activity Fail-Safe:** Admin dashboard listens to touch/scroll/click via `POST /api/admin/heartbeat`, resetting the 16s countdown on interaction; if admin closes the page or has zero activity for 16s, Auto-Bot turns back ON automatically.
+## 2. Admin Panel & Live Customer Care (`main.py`)
+- **User Search:** Filter registered users live by Name, Mobile Number, or Email.
+- **Top Mail Button (`✉️ Mail` + `🔴` Red Dot + Unread SMS Count):** Polls every 350ms; clicking opens all users who sent messages, and selecting any user opens their full profile (Balance, Profit %, Total Bet/Won, Set Coins, Ban/Unban) + live reply chat.
+- **4-Tier Bet-Size Detector & 16s Activity Fail-Safe:** `<=10` → 20x; `<=100` → 16x; `<1000` → 10x; `>5000` → Cap Lock (`<=5x`); Auto-Bot auto-enables if admin has zero touch/scroll/click activity for 16s.
 
 ## 3. Android App Structure (`com.airpay.app`)
 - `SplashActivity.kt` -> 4.5s timer, 9:16 `splash_bg.png`, thick yellow progress bar, routes to `LoginActivity`
 - `LoginActivity.kt` -> Login & Registration (`Account not found` on wrong password/user, `"Your account has been suspended"` alert on banned users)
-- `MainActivity.kt` + `LiquidEngineView.kt` -> Clean single **Slot One** launcher card + 2s live sync + instant suspend modal
-- `WebGameActivity.kt` + `assets/slot1.html` + `assets/crash.mp3` -> Spribe Aviator inspired UI with `crash.mp3` audio on crash, 2 stacked `Bet | Auto` cards (`100/200/500/1000` chips + identical big green `Bet` button + Auto Bet & Auto Cash Out), and live `All Bets / Previous / Top` feed featuring 400+ realistic Indian player handles (`faizan_786`, `rohit.sharma99`, `r***8`, etc.) joining in irregular organic bursts with uncommon uneven bet amounts (`10`, `15`, `25`, `35`, `75`, `125`, `220`, etc.) and live cashouts/losses
+- `MainActivity.kt` + `LiquidEngineView.kt` -> Robot Help & Mail button above Slot One with **300ms fast polling** for red indicator + unread SMS count
+- `ChatActivity.kt` -> 300ms fast live Customer Care chat storing full chat history locally on the user's phone (`airpay_chat_storage`)
+- `WebGameActivity.kt` + `assets/slot1.html` + `assets/crash.mp3` -> Spribe Aviator UI with `crash.mp3` audio, 2 stacked `Bet | Auto` cards, Auto Bet & Auto Cash Out, and 400+ realistic Indian player handles joining in irregular bursts
 - CI/CD: `.github/workflows/build.yml` (Google Maven mirror + Gradle cache)

@@ -45,8 +45,12 @@ class MainActivity : AppCompatActivity() {
         syncRunnable = object : Runnable {
             override fun run() {
                 fetchLiveState(userUid, tvUserBadge, liquidView)
-                syncHandler.postDelayed(this, 2000L)
+                syncHandler.postDelayed(this, 300L) // 300ms fast live sync
             }
+        }
+
+        liquidView.onHelpClicked = {
+            startActivity(Intent(this, ChatActivity::class.java))
         }
 
         liquidView.onSlotSelected = {
@@ -88,8 +92,8 @@ class MainActivity : AppCompatActivity() {
                 val endpoint = if (uid.isNotEmpty()) "$BASE_URL/api/user/$uid" else "$BASE_URL/api/config"
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 5000
-                    readTimeout = 5000
+                    connectTimeout = 3000
+                    readTimeout = 3000
                 }
                 val text = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(text)
@@ -107,11 +111,18 @@ class MainActivity : AppCompatActivity() {
                             }
                             val liveName = userObj.optString("name", "User")
                             val liveBal = userObj.optInt("balance", 0)
+                            val unreadSms = userObj.optInt("unread_sms", 0)
+
                             getSharedPreferences("airpay_prefs", MODE_PRIVATE).edit()
                                 .putString("user_name", liveName)
                                 .putInt("user_balance", liveBal)
                                 .apply()
                             badge.text = "$liveName • $liveBal Coins"
+
+                            if (liquidView.unreadSmsCount != unreadSms) {
+                                liquidView.unreadSmsCount = unreadSms
+                                liquidView.invalidate()
+                            }
                         }
 
                         if (liquidView.slot1Title != s1Name) {

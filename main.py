@@ -69,13 +69,12 @@ def init_firebase():
 
 init_firebase()
 
-# ==================== AVIATOR ENGINE: BET DETECTOR + UNIQUE BOT + 16s FAILSAFE ====================
+# ==================== AVIATOR ENGINE: 4-TIER DETECTOR + UNIQUE BOT + 16s FAILSAFE ====================
 
 BETTING_SECONDS = 25.0
 CRASH_HOLD_SECONDS = 2.4
 MAX_MULTIPLIER_CAP = 100.00
 DEFAULT_MAX_ROUND_PAYOUT = 50000
-HIGH_BET_THRESHOLD = 50  # <= 50 coins: up to 20x | > 50 coins: strictly <= 5.00x
 
 def get_tier_max_multiplier(active_bets, max_payout=DEFAULT_MAX_ROUND_PAYOUT):
     bets = float(active_bets)
@@ -83,24 +82,13 @@ def get_tier_max_multiplier(active_bets, max_payout=DEFAULT_MAX_ROUND_PAYOUT):
         safe_cap = math.floor((float(max_payout) / bets) * 100) / 100 if max_payout > 0 else 5.00
         return round(max(1.00, min(5.00, safe_cap)), 2)
     elif bets > 100:
-        # 100 se zyada aur 1000 se kam (ya 5000 tak): 10.00x se upar nahi
         return 10.00
     elif bets > 10:
-        # 100 coin tak: 16.00x tak
         return 16.00
     else:
-        # Sirf 10 coin (ya 0): 20.00x tak
         return 20.00
 
 def generate_unique_crash(history, active_bets=0, max_payout=DEFAULT_MAX_ROUND_PAYOUT):
-    """
-    4-Tier Bet Detector + Zero-Repeat CSPRNG:
-    - total_bets > 5000: Cap lock (max 5.00x & payout cap)
-    - total_bets < 1000 (>100): max 10.00x
-    - total_bets <= 100 (>10): max 16.00x
-    - total_bets <= 10: max 20.00x
-    Never repeats any number from last 25 rounds.
-    """
     recent = {round(float(x), 2) for x in (history or [])[:25]}
     max_allowed = get_tier_max_multiplier(active_bets, max_payout)
 
@@ -176,7 +164,6 @@ def get_game_state(include_secret=False):
 
     changed = False
 
-    # 16-Second Fail-Safe: If admin turned off Auto-Bot and stayed idle > 16s, auto-enable Bot!
     if not bot_enabled and bot_disabled_at > 0 and (now - bot_disabled_at) >= 16.0:
         bot_enabled = True
         bot_disabled_at = 0.0
@@ -193,13 +180,12 @@ def get_game_state(include_secret=False):
             elif bot_enabled:
                 next_cp = generate_unique_crash(history, active_bets, max_payout)
             else:
-                next_cp = 5.00 if active_bets > HIGH_BET_THRESHOLD else 20.00
+                next_cp = get_tier_max_multiplier(active_bets, max_payout)
 
-            # Enforce Bet-Size Detector rule even on bot
-            if active_bets > HIGH_BET_THRESHOLD and next_cp > 5.00 and manual_next == 0.0:
+            tier_cap = get_tier_max_multiplier(active_bets, max_payout)
+            if next_cp > tier_cap and manual_next == 0.0:
                 next_cp = generate_unique_crash(history, active_bets, max_payout)
 
-            # House Liquidity Protection Cap
             if active_bets > 0 and max_payout > 0:
                 safe_mult = math.floor((max_payout / active_bets) * 100) / 100
                 safe_mult = max(1.00, safe_mult)
@@ -216,7 +202,6 @@ def get_game_state(include_secret=False):
         elapsed_fly = max(0.0, now - phase_start)
         curr_mult = compute_exp_multiplier(elapsed_fly)
 
-        # Live 4-Tier Bet-Size Detector protection
         tier_cap = get_tier_max_multiplier(active_bets, max_payout)
         if curr_mult >= tier_cap and crash_point > tier_cap:
             crash_point = tier_cap
@@ -244,7 +229,7 @@ def get_game_state(include_secret=False):
             if manual_next >= 1.00:
                 crash_point = round(manual_next, 2)
             elif bot_enabled:
-                crash_point = generate_unique_crash(history, 0)
+                crash_point = generate_unique_crash(history, 0, max_payout)
             else:
                 crash_point = 20.00
             changed = True
@@ -325,6 +310,191 @@ def get_config():
         pass
     return default_cfg
 
+# ==================== SUPPORT CHAT RELAY APIS (300ms FAST POLL + PHONE STORAGE) ====================
+
+@app.route("/api/support/send", methods=["POST"])
+def api_support_send():
+    if not db_ready:
+        return jsonify({"success": False}), 500
+    data = request.get_json(silent=True) or {}
+    uid = str(data.get("uid", "")).strip()
+    sender = str(data.get("sender", "user")).strip()  # "user" or "admin"
+    text = str(data.get("text", "")).strip()
+    if not uid or not text:
+        return jsonify({"success": False}), 400
+
+    now_ms = int(time.time() * 1000)
+    thread_ref = db.reference(f"support_chats/{uid}")
+    thread_data = thread_ref.get() or {}
+
+    msg_ref = thread_ref.child("messages").push({
+        "sender": sender,
+        "text": text,
+        "ts": now_ms
+    })
+
+    if sender == "user":
+        unread_admin = int(thread_data.get("unread_admin", 0)) + 1
+        thread_ref.update({
+            "unread_admin": unread_admin,
+            "last_msg": text,
+            "last_ts": now_ms
+        })
+    else:
+        unread_user = int(thread_data.get("unread_user", 0)) + 1
+        thread_ref.update({
+            "unread_user": unread_user,
+            "last_msg": text,
+            "last_ts": now_ms
+        })
+
+    return jsonify({"success": True, "id": msg_ref.key, "ts": now_ms})
+
+@app.route("/api/support/poll/<uid>", methods=["GET"])
+def api_support_poll(uid):
+    if not db_ready or not uid:
+        return jsonify({"success": False, "unread_user": 0, "messages": []})
+    mark_read = request.args.get("mark_read") == "1"
+    thread_ref = db.reference(f"support_chats/{uid}")
+    t = thread_ref.get() or {}
+    msgs_dict = t.get("messages") or {}
+    msgs = []
+    for k, v in msgs_dict.items():
+        if isinstance(v, dict):
+            msgs.append({
+                "id": k,
+                "sender": v.get("sender", "user"),
+                "text": v.get("text", ""),
+                "ts": int(v.get("ts", 0))
+            })
+    msgs.sort(key=lambda x: x["ts"])
+
+    unread_user = int(t.get("unread_user", 0))
+    if mark_read and unread_user > 0:
+        thread_ref.update({"unread_user": 0})
+        unread_user = 0
+
+    return jsonify({
+        "success": True,
+        "unread_user": unread_user,
+        "messages": msgs[-80:]
+    })
+
+@app.route("/api/admin/support/inbox", methods=["GET"])
+def api_admin_support_inbox():
+    if not session.get("is_admin"):
+        return jsonify({"success": False}), 403
+    if not db_ready:
+        return jsonify({"success": True, "total_unread": 0, "threads": []})
+
+    users = db.reference("users").get() or {}
+    chats = db.reference("support_chats").get() or {}
+
+    total_unread = 0
+    threads = []
+    for uid, c in chats.items():
+        if not isinstance(c, dict):
+            continue
+        u = users.get(uid) or {}
+        if not u:
+            continue
+        unread = int(c.get("unread_admin", 0))
+        total_unread += unread
+        t_bet = int(u.get("total_bet", 0))
+        t_won = int(u.get("total_won", 0))
+        net = t_won - t_bet
+        profit_pct = int(round((net * 100.0 / t_bet))) if t_bet > 0 else 0
+
+        threads.append({
+            "uid": uid,
+            "name": u.get("name", "User"),
+            "email": u.get("email", ""),
+            "phone": u.get("phone", ""),
+            "balance": int(u.get("balance", 0)),
+            "blocked": bool(u.get("blocked", False)),
+            "total_bet": t_bet,
+            "total_won": t_won,
+            "profit_pct": profit_pct,
+            "unread_admin": unread,
+            "last_msg": c.get("last_msg", ""),
+            "last_ts": int(c.get("last_ts", 0))
+        })
+
+    threads.sort(key=lambda x: (x["unread_admin"] > 0, x["last_ts"]), reverse=True)
+    return jsonify({"success": True, "total_unread": total_unread, "threads": threads})
+
+@app.route("/api/admin/support/thread/<uid>", methods=["GET"])
+def api_admin_support_thread(uid):
+    if not session.get("is_admin"):
+        return jsonify({"success": False}), 403
+    if not db_ready:
+        return jsonify({"success": False}), 500
+
+    thread_ref = db.reference(f"support_chats/{uid}")
+    t = thread_ref.get() or {}
+    if int(t.get("unread_admin", 0)) > 0:
+        thread_ref.update({"unread_admin": 0})
+
+    msgs_dict = t.get("messages") or {}
+    msgs = []
+    for k, v in msgs_dict.items():
+        if isinstance(v, dict):
+            msgs.append({
+                "id": k,
+                "sender": v.get("sender", "user"),
+                "text": v.get("text", ""),
+                "ts": int(v.get("ts", 0))
+            })
+    msgs.sort(key=lambda x: x["ts"])
+
+    u = db.reference(f"users/{uid}").get() or {}
+    t_bet = int(u.get("total_bet", 0))
+    t_won = int(u.get("total_won", 0))
+    net = t_won - t_bet
+    profit_pct = int(round((net * 100.0 / t_bet))) if t_bet > 0 else 0
+
+    return jsonify({
+        "success": True,
+        "user": {
+            "uid": uid,
+            "name": u.get("name", "User"),
+            "email": u.get("email", ""),
+            "phone": u.get("phone", ""),
+            "balance": int(u.get("balance", 0)),
+            "blocked": bool(u.get("blocked", False)),
+            "total_bet": t_bet,
+            "total_won": t_won,
+            "profit_pct": profit_pct
+        },
+        "messages": msgs[-100:]
+    })
+
+@app.route("/api/admin/support/reply", methods=["POST"])
+def api_admin_support_reply():
+    if not session.get("is_admin"):
+        return jsonify({"success": False}), 403
+    data = request.get_json(silent=True) or {}
+    uid = str(data.get("uid", "")).strip()
+    text = str(data.get("text", "")).strip()
+    if not uid or not text:
+        return jsonify({"success": False}), 400
+
+    now_ms = int(time.time() * 1000)
+    thread_ref = db.reference(f"support_chats/{uid}")
+    t = thread_ref.get() or {}
+    thread_ref.child("messages").push({
+        "sender": "admin",
+        "text": text,
+        "ts": now_ms
+    })
+    thread_ref.update({
+        "unread_user": int(t.get("unread_user", 0)) + 1,
+        "unread_admin": 0,
+        "last_msg": text,
+        "last_ts": now_ms
+    })
+    return jsonify({"success": True})
+
 # ==================== AVIATOR BET, CASHOUT & STATE APIS ====================
 
 @app.route("/api/aviator/state", methods=["GET"])
@@ -380,7 +550,6 @@ def api_aviator_bet():
     curr_exposure = float(live_data.get("active_round_bets", 0)) + amount
     updates = {"active_round_bets": curr_exposure}
 
-    # Immediately re-evaluate crash_point when total bets enter a stricter tier during WAITING
     if g["phase"] == "WAITING" and float(live_data.get("manual_next_crash", 0)) == 0.0:
         max_p = float(live_data.get("max_round_payout", DEFAULT_MAX_ROUND_PAYOUT))
         tier_cap = get_tier_max_multiplier(curr_exposure, max_p)
@@ -476,6 +645,7 @@ def api_user_sync(uid):
     if not u:
         return jsonify({"success": False, "deleted": True}), 404
     is_blocked = bool(u.get("blocked", False))
+    t = db.reference(f"support_chats/{uid}").get() or {}
     return jsonify({
         "success": True,
         "user": {
@@ -483,6 +653,7 @@ def api_user_sync(uid):
             "name": u.get("name", "User"),
             "balance": int(u.get("balance", 0)),
             "blocked": is_blocked,
+            "unread_sms": int(t.get("unread_user", 0)),
             "suspend_message": "Your account has been suspended" if is_blocked else ""
         },
         "config": get_config()
@@ -609,9 +780,36 @@ ADMIN_DASHBOARD_HTML = """
 <title>airpay Slot 1 Control Center</title>
 <style>
   body { background:#0b0e14; color:#fff; font-family:system-ui,sans-serif; margin:0; padding:16px; }
-  .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
-  .topbar h1 { font-size:20px; margin:0; color:#ffd600; }
-  .logout { color:#f87171; text-decoration:none; font-weight:700; font-size:14px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; gap:10px; }
+  .topbar h1 { font-size:19px; margin:0; color:#ffd600; }
+  .top-actions { display:flex; align-items:center; gap:10px; }
+  .mail-btn {
+    position:relative;
+    background:#161d2b;
+    border:1.5px solid #334155;
+    color:#fff;
+    padding:8px 13px;
+    border-radius:12px;
+    font-size:14px;
+    font-weight:800;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+  .mail-btn.has-unread { border-color:#ef4444; background:#2a1218; }
+  .red-dot {
+    width:10px; height:10px; border-radius:50%; background:#ef4444;
+    display:none; box-shadow:0 0 8px #ef4444;
+  }
+  .mail-btn.has-unread .red-dot { display:inline-block; }
+  .sms-badge {
+    background:#ef4444; color:#fff; font-size:11px; font-weight:900;
+    padding:2px 6px; border-radius:999px; display:none;
+  }
+  .mail-btn.has-unread .sms-badge { display:inline-block; }
+
+  .logout { color:#f87171; text-decoration:none; font-weight:700; font-size:13px; }
   .card { background:#161d2b; padding:18px; border-radius:18px; margin-bottom:18px; border:1px solid rgba(255,255,255,0.08); }
   .card h2 { margin:0 0 12px; font-size:17px; color:#fff; }
   .live-box { background:#0f172a; padding:14px; border-radius:14px; border:1px solid #1e293b; text-align:center; margin-bottom:14px; }
@@ -639,15 +837,71 @@ ADMIN_DASHBOARD_HTML = """
   .row { display:flex; gap:8px; align-items:center; }
   .row input { margin-bottom:0; }
   .msg { background:#065f46; color:#34d399; padding:12px; border-radius:10px; margin-bottom:14px; font-size:14px; }
+
+  /* Mail Inbox & Full User Profile Chat Modal */
+  .modal-bg {
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85);
+    z-index:999; padding:14px; overflow-y:auto;
+  }
+  .modal-card {
+    background:#161d2b; border:1px solid #334155; border-radius:18px;
+    max-width:460px; margin:16px auto; padding:16px;
+  }
+  .modal-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .thread-item {
+    background:#0f172a; border:1px solid #1e293b; border-radius:12px;
+    padding:12px; margin-bottom:8px; cursor:pointer;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .thread-item.unread { border-color:#ef4444; background:#231318; }
+  .chat-box {
+    background:#0b0e14; border:1px solid #1e293b; border-radius:12px;
+    height:240px; overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:8px;
+    margin-bottom:10px;
+  }
+  .c-msg { max-width:80%; padding:8px 12px; border-radius:12px; font-size:13px; line-height:1.35; }
+  .c-user { align-self:flex-start; background:#1e293b; color:#fff; }
+  .c-admin { align-self:flex-end; background:#ffd600; color:#0b0e14; font-weight:700; }
 </style>
 </head>
 <body>
   <div class="topbar">
-    <h1>airpay Slot 1 Admin</h1>
-    <a href="/admin/logout" class="logout">Logout</a>
+    <h1>airpay Admin</h1>
+    <div class="top-actions">
+      <button id="adminMailBtn" class="mail-btn" onclick="openInboxModal()">
+        <span class="red-dot"></span>
+        <span>✉️ Mail</span>
+        <span class="sms-badge" id="adminSmsCount">0</span>
+      </button>
+      <a href="/admin/logout" class="logout">Logout</a>
+    </div>
   </div>
 
   {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+
+  <!-- MAIL INBOX & USER PROFILE CHAT MODAL -->
+  <div id="mailModal" class="modal-bg">
+    <div class="modal-card">
+      <div class="modal-top">
+        <h3 id="modalTitle" style="margin:0;color:#ffd600;">User Support Messages</h3>
+        <button onclick="closeInboxModal()" style="background:none;border:none;color:#94a3b8;font-size:20px;font-weight:900;cursor:pointer;">✕</button>
+      </div>
+
+      <!-- Inbox List View -->
+      <div id="inboxListView"></div>
+
+      <!-- Selected User Full Profile + Live Chat View -->
+      <div id="userChatView" style="display:none;">
+        <button onclick="backToInbox()" style="background:#1e293b;color:#00e5ff;border:none;padding:6px 12px;border-radius:8px;font-weight:700;margin-bottom:10px;cursor:pointer;">← Back to All Messages</button>
+        <div id="selectedUserProfile" class="user-item"></div>
+        <div id="adminChatBox" class="chat-box"></div>
+        <div class="row">
+          <input type="text" id="adminReplyInput" placeholder="Write reply to user..." onkeydown="if(event.key==='Enter') sendAdminReply()">
+          <button onclick="sendAdminReply()" class="btn btn-cyan">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div class="card">
     <h2>Slot One Live Control & Bet Detector</h2>
@@ -688,7 +942,7 @@ ADMIN_DASHBOARD_HTML = """
           {% if game.bot_enabled %}
             Active: Har baar bilkul alag random number par crash karega
           {% else %}
-            OFF: Agar admin idle raha to {{ game.bot_auto_resume_in }}s me auto ON hoga
+            OFF: Koi touch/scroll nahi hua to {{ game.bot_auto_resume_in }}s me bot auto ON hoga
           {% endif %}
         </div>
       </div>
@@ -722,39 +976,160 @@ ADMIN_DASHBOARD_HTML = """
 
   <div class="card">
     <h2>Registered Users ({{ users|length }})</h2>
-    {% for uid, u in users.items() %}
-    {% set t_bet = u.total_bet or 0 %}
-    {% set t_won = u.total_won or 0 %}
-    {% set net = t_won - t_bet %}
-    {% set profit_pct = ((net * 100.0 / t_bet)|round|int) if t_bet > 0 else 0 %}
-    <div class="user-item">
-      <div class="user-head">
-        <span>{{ u.name }} • <b style="color:#ffd600;">{{ u.balance or 0 }} Coins</b></span>
-        <span class="profit-badge {{ 'prof-pos' if profit_pct >= 0 else 'prof-neg' }}">
-          Profit: {{ '+' if profit_pct >= 0 else '' }}{{ profit_pct }}%
-        </span>
+    <input type="text" id="userSearchInput" oninput="filterUsers()" placeholder="🔍 Search user by Name, Mobile Number, or Email...">
+    <div id="usersListContainer">
+      {% for uid, u in users.items() %}
+      {% set t_bet = u.total_bet or 0 %}
+      {% set t_won = u.total_won or 0 %}
+      {% set net = t_won - t_bet %}
+      {% set profit_pct = ((net * 100.0 / t_bet)|round|int) if t_bet > 0 else 0 %}
+      <div class="user-item searchable-user" data-search="{{ (u.name ~ ' ' ~ u.phone ~ ' ' ~ u.email)|lower }}">
+        <div class="user-head">
+          <span>{{ u.name }} • <b style="color:#ffd600;">{{ u.balance or 0 }} Coins</b></span>
+          <span class="profit-badge {{ 'prof-pos' if profit_pct >= 0 else 'prof-neg' }}">
+            Profit: {{ '+' if profit_pct >= 0 else '' }}{{ profit_pct }}%
+          </span>
+        </div>
+        <div class="user-sub">{{ u.email }} • {{ u.phone }} | Bet: {{ t_bet }} • Won: {{ t_won }}</div>
+        <div class="row" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-preset" style="width:100%;" onclick="openUserChat('{{ uid }}')">💬 Open Profile & Chat</button>
+        </div>
+        <form class="row" method="POST" action="/admin/update-user">
+          <input type="hidden" name="uid" value="{{ uid }}">
+          <input type="number" name="balance" value="{{ u.balance or 0 }}" placeholder="Coins">
+          <button type="submit" name="action" value="balance" class="btn btn-cyan">Set Coins</button>
+          <button type="submit" name="action" value="toggle_block" class="btn btn-red">
+            {{ 'Unban' if u.blocked else 'Ban' }}
+          </button>
+        </form>
       </div>
-      <div class="user-sub">{{ u.email }} • {{ u.phone }} | Bet: {{ t_bet }} • Won: {{ t_won }}</div>
-      <form class="row" method="POST" action="/admin/update-user">
-        <input type="hidden" name="uid" value="{{ uid }}">
-        <input type="number" name="balance" value="{{ u.balance or 0 }}" placeholder="Coins">
-        <button type="submit" name="action" value="balance" class="btn btn-cyan">Set Coins</button>
-        <button type="submit" name="action" value="toggle_block" class="btn btn-red">
-          {{ 'Unban' if u.blocked else 'Ban' }}
-        </button>
-      </form>
+      {% else %}
+      <p style="color:#64748b; font-size:14px;">Abhi koi user registered nahi hai.</p>
+      {% endfor %}
     </div>
-    {% else %}
-    <p style="color:#64748b; font-size:14px;">Abhi koi user registered nahi hai.</p>
-    {% endfor %}
   </div>
 
 <script>
-  let lastBeatSent = 0;
+  function filterUsers() {
+    const q = (document.getElementById("userSearchInput").value || "").trim().toLowerCase();
+    document.querySelectorAll(".searchable-user").forEach(el => {
+      const hay = el.getAttribute("data-search") || "";
+      el.style.display = (!q || hay.includes(q)) ? "block" : "none";
+    });
+  }
 
+  let activeChatUid = "";
+
+  function openInboxModal() {
+    document.getElementById("mailModal").style.display = "block";
+    backToInbox();
+    pollInbox();
+  }
+
+  function closeInboxModal() {
+    document.getElementById("mailModal").style.display = "none";
+    activeChatUid = "";
+  }
+
+  function backToInbox() {
+    activeChatUid = "";
+    document.getElementById("modalTitle").innerText = "User Support Messages";
+    document.getElementById("inboxListView").style.display = "block";
+    document.getElementById("userChatView").style.display = "none";
+  }
+
+  async function openUserChat(uid) {
+    document.getElementById("mailModal").style.display = "block";
+    activeChatUid = uid;
+    document.getElementById("inboxListView").style.display = "none";
+    document.getElementById("userChatView").style.display = "block";
+    await loadUserThread(uid);
+  }
+
+  async function loadUserThread(uid) {
+    try {
+      const r = await fetch("/api/admin/support/thread/" + uid);
+      const d = await r.json();
+      if (!d.success) return;
+      const u = d.user;
+      document.getElementById("modalTitle").innerText = u.name + " • Profile & Chat";
+      const profCls = u.profit_pct >= 0 ? "prof-pos" : "prof-neg";
+      const profSign = u.profit_pct >= 0 ? "+" : "";
+      document.getElementById("selectedUserProfile").innerHTML = `
+        <div class="user-head">
+          <span>${u.name} • <b style="color:#ffd600;">${u.balance} Coins</b></span>
+          <span class="profit-badge ${profCls}">Profit: ${profSign}${u.profit_pct}%</span>
+        </div>
+        <div class="user-sub">${u.email} • ${u.phone}<br>Total Bet: ${u.total_bet} | Total Won: ${u.total_won}</div>
+        <form class="row" method="POST" action="/admin/update-user">
+          <input type="hidden" name="uid" value="${u.uid}">
+          <input type="number" name="balance" value="${u.balance}">
+          <button type="submit" name="action" value="balance" class="btn btn-cyan">Set Coins</button>
+          <button type="submit" name="action" value="toggle_block" class="btn btn-red">${u.blocked ? "Unban" : "Ban"}</button>
+        </form>
+      `;
+
+      const box = document.getElementById("adminChatBox");
+      const wasBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+      box.innerHTML = (d.messages || []).map(m =>
+        `<div class="c-msg ${m.sender === 'admin' ? 'c-admin' : 'c-user'}">${m.text}</div>`
+      ).join("") || `<div style="color:#64748b;font-size:12px;text-align:center;margin-top:80px;">No messages yet</div>`;
+      if (wasBottom) box.scrollTop = box.scrollHeight;
+    } catch (e) {}
+  }
+
+  async function sendAdminReply() {
+    const inp = document.getElementById("adminReplyInput");
+    const txt = (inp.value || "").trim();
+    if (!txt || !activeChatUid) return;
+    inp.value = "";
+    await fetch("/api/admin/support/reply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: activeChatUid, text: txt })
+    });
+    await loadUserThread(activeChatUid);
+  }
+
+  async function pollInbox() {
+    try {
+      const r = await fetch("/api/admin/support/inbox");
+      const d = await r.json();
+      if (!d.success) return;
+
+      const btn = document.getElementById("adminMailBtn");
+      const cnt = document.getElementById("adminSmsCount");
+      if (d.total_unread > 0) {
+        btn.classList.add("has-unread");
+        cnt.innerText = d.total_unread;
+      } else {
+        btn.classList.remove("has-unread");
+        cnt.innerText = "0";
+      }
+
+      if (document.getElementById("mailModal").style.display === "block" && !activeChatUid) {
+        const list = document.getElementById("inboxListView");
+        list.innerHTML = (d.threads || []).map(t => `
+          <div class="thread-item ${t.unread_admin > 0 ? 'unread' : ''}" onclick="openUserChat('${t.uid}')">
+            <div>
+              <div style="font-weight:800;font-size:14px;">${t.name} <span style="color:#94a3b8;font-size:12px;">(${t.phone})</span></div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:3px;">${t.last_msg}</div>
+            </div>
+            ${t.unread_admin > 0 ? `<span style="background:#ef4444;color:#fff;font-size:11px;font-weight:900;padding:3px 8px;border-radius:999px;">${t.unread_admin} new</span>` : `<span style="color:#64748b;font-size:11px;">Open →</span>`}
+          </div>
+        `).join("") || `<p style="color:#64748b;font-size:13px;text-align:center;">Abhi kisi user ka message nahi aaya hai.</p>`;
+      }
+
+      if (activeChatUid) {
+        await loadUserThread(activeChatUid);
+      }
+    } catch (e) {}
+  }
+
+  let lastBeatSent = 0;
   async function reportAdminActivity() {
     const cb = document.getElementById("botCheckbox");
-    if (!cb || cb.checked) return; // Only need heartbeat when Auto-Bot is OFF
+    if (!cb || cb.checked) return;
     const now = Date.now();
     if (now - lastBeatSent < 1200) return;
     lastBeatSent = now;
@@ -771,6 +1146,9 @@ ADMIN_DASHBOARD_HTML = """
   ["touchstart", "touchmove", "scroll", "click", "mousemove", "keydown"].forEach(evt => {
     window.addEventListener(evt, reportAdminActivity, { passive: true });
   });
+
+  setInterval(pollInbox, 350);
+  pollInbox();
 
   setInterval(async () => {
     try {
@@ -798,7 +1176,6 @@ ADMIN_DASHBOARD_HTML = """
 </body>
 </html>
 """
-
 
 @app.route("/api/admin/heartbeat", methods=["POST"])
 def api_admin_heartbeat():
@@ -863,7 +1240,6 @@ def admin_aviator_control():
     preset = request.form.get("preset")
     now = time.time()
 
-    # Any admin action resets idle timer if bot is disabled
     idle_reset = {"bot_disabled_at": now} if not g["bot_enabled"] else {}
 
     if action == "urgent_stop":
