@@ -722,6 +722,22 @@ def api_aviator_cashout():
 def home():
     return redirect(url_for("admin_login"))
 
+
+@app.route("/api/user/update-name", methods=["POST"])
+def api_user_update_name():
+    if not db_ready:
+        return jsonify({"success": False, "message": "Server offline"}), 500
+    data = request.get_json(silent=True) or {}
+    uid = str(data.get("uid", "")).strip()
+    new_name = str(data.get("name", "")).strip()
+    if not uid or len(new_name) < 2:
+        return jsonify({"success": False, "message": "Enter valid name"}), 400
+    u_ref = db.reference(f"users/{uid}")
+    if not u_ref.get():
+        return jsonify({"success": False, "message": "User not found"}), 404
+    u_ref.update({"name": new_name})
+    return jsonify({"success": True, "name": new_name})
+
 @app.route("/api/user/<uid>", methods=["GET"])
 def api_user_sync(uid):
     if not db_ready:

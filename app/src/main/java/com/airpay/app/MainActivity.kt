@@ -5,7 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -31,20 +33,24 @@ class MainActivity : AppCompatActivity() {
         val userUid = prefs.getString("user_uid", "") ?: ""
 
         val tvUserBadge = findViewById<TextView>(R.id.tvUserBadge)
-        val btnLogout = findViewById<TextView>(R.id.btnLogout)
         val liquidView = findViewById<LiquidEngineView>(R.id.liquidView)
 
         liquidView.userTsnuid = prefs.getString("user_tsnuid", "") ?: ""
         liquidView.userName = userName
         liquidView.userEmail = prefs.getString("user_email", "") ?: ""
         liquidView.userPhone = prefs.getString("user_phone", "") ?: ""
+        liquidView.userCoins = userBal
 
         tvUserBadge.text = "$userName • $userBal Coins"
 
-        btnLogout.setOnClickListener {
+        liquidView.onLogoutClicked = {
             prefs.edit().clear().apply()
             startActivity(Intent(this, LoginActivity::class.java))
             finish()
+        }
+
+        liquidView.onEditNameClicked = {
+            showEditNameDialog(userUid, tvUserBadge, liquidView)
         }
 
         syncRunnable = object : Runnable {
@@ -61,6 +67,52 @@ class MainActivity : AppCompatActivity() {
         liquidView.onSlotSelected = {
             startActivity(Intent(this, WebGameActivity::class.java))
         }
+    }
+
+    private fun showEditNameDialog(uid: String, badge: TextView, liquidView: LiquidEngineView) {
+        val input = EditText(this).apply {
+            setText(liquidView.userName)
+            hint = "Enter new name"
+            setPadding(40, 30, 40, 30)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Edit Full Name")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val updated = input.text.toString().trim()
+                if (updated.length < 2) {
+                    Toast.makeText(this, "Enter a valid name", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                liquidView.userName = updated
+                liquidView.invalidate()
+                badge.text = "$updated • ${liquidView.userCoins} Coins"
+                getSharedPreferences("airpay_prefs", MODE_PRIVATE).edit()
+                    .putString("user_name", updated)
+                    .apply()
+
+                if (uid.isNotEmpty()) {
+                    thread {
+                        try {
+                            val conn = (URL("$BASE_URL/api/user/update-name").openConnection() as HttpURLConnection).apply {
+                                requestMethod = "POST"
+                                setRequestProperty("Content-Type", "application/json")
+                                connectTimeout = 5000
+                                readTimeout = 5000
+                                doOutput = true
+                            }
+                            val payload = JSONObject().apply {
+                                put("uid", uid)
+                                put("name", updated)
+                            }
+                            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                            conn.responseCode
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
+            .show()
     }
 
     override fun onResume() {
@@ -105,7 +157,7 @@ class MainActivity : AppCompatActivity() {
 
                 if (json.optBoolean("success", false)) {
                     val cfg = json.getJSONObject("config")
-                    val s1Name = cfg.optString("slot1_name", "Grow Fly Aviator")
+                    val s1Name = cfg.optString("slot1_name", "AIRPAY SLOT 1")
 
                     val userObj = json.optJSONObject("user")
                     runOnUiThread {
@@ -134,6 +186,7 @@ class MainActivity : AppCompatActivity() {
                             liquidView.userName = liveName
                             liquidView.userEmail = liveEmail
                             liquidView.userPhone = livePhone
+                            liquidView.userCoins = liveBal
 
                             if (liquidView.unreadSmsCount != unreadSms) {
                                 liquidView.unreadSmsCount = unreadSms
