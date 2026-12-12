@@ -15,7 +15,7 @@ class LiquidEngineView @JvmOverloads constructor(
 
     var onSlotSelected: ((Int) -> Unit)? = null
     var onHelpClicked: (() -> Unit)? = null
-    var slot1Title: String = "airpay slot 1"
+    var slot1Title: String = "AIRPAY SLOT 1"
     var unreadSmsCount: Int = 0
 
     var userTsnuid: String = ""
@@ -23,7 +23,7 @@ class LiquidEngineView @JvmOverloads constructor(
     var userEmail: String = ""
     var userPhone: String = ""
 
-    private var currentPage = 0 // 0 = Home (Support + Slot One), 1 = My Profile (tsnuid, Name, Email, Phone)
+    private var currentPage = 0 // 0 = Game Slots, 1 = My Profile
     private var pageOffsetX = 0f
     private var downX = 0f
     private var downY = 0f
@@ -31,132 +31,58 @@ class LiquidEngineView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * density
+    private val sqR = dp(4f) // Sharp square corners
 
-    private val cardFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.WHITE
-        setShadowLayer(dp(10f), 0f, dp(4f), Color.parseColor("#140F172A"))
-    }
-    private val cardStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dp(1f)
-        color = Color.parseColor("#E2E8F0")
-    }
-    private val tabPillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#E2E8F0")
-    }
-    private val tabActiveBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.WHITE
-    }
-    private val tabTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        textSize = dp(13f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val helpIconCircle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#EFF6FF")
-    }
-    private val helpIconText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2563EB")
-        textAlign = Paint.Align.CENTER
-        textSize = dp(18f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val playCirclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#16A34A")
-    }
-    private val playIconText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = dp(16f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#DC2626")
-    }
-    private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = dp(11f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val helpTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0F172A")
-        textAlign = Paint.Align.LEFT
-        textSize = dp(15.5f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val helpSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#64748B")
-        textAlign = Paint.Align.LEFT
-        textSize = dp(12f)
-    }
-    private val slotTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0F172A")
-        textAlign = Paint.Align.LEFT
-        textSize = dp(18f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val slotSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#64748B")
-        textAlign = Paint.Align.LEFT
-        textSize = dp(12.5f)
-    }
-    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#94A3B8")
-        textAlign = Paint.Align.RIGHT
-        textSize = dp(18f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val profHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0F172A")
-        textAlign = Paint.Align.LEFT
-        textSize = dp(18f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val profLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#64748B")
-        textAlign = Paint.Align.LEFT
-        textSize = dp(12f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val profValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0F172A")
-        textAlign = Paint.Align.LEFT
-        textSize = dp(16f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val tsnValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2563EB")
-        textAlign = Paint.Align.LEFT
-        textSize = dp(19f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F1F5F9")
-        strokeWidth = dp(1.2f)
-    }
-
-    private val tabHomeRect = RectF()
-    private val tabProfRect = RectF()
-    private val helpRect = RectF()
-    private val slotRect = RectF()
-    private val tempRect = RectF()
+    private var planeBmp: Bitmap? = null
 
     init {
         setLayerType(LAYER_TYPE_SOFTWARE, null)
+        try {
+            context.assets.open("plane1.png").use { stream ->
+                planeBmp = BitmapFactory.decodeStream(stream)
+            }
+        } catch (_: Exception) {}
     }
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1.2f)
+    }
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(0.8f)
+        color = Color.parseColor("#1E293B")
+    }
+    private val curvePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(3f)
+        color = Color.parseColor("#FF2E4C")
+        setShadowLayer(dp(8f), 0f, 0f, Color.parseColor("#FF2E4C"))
+    }
+    private val curveFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private val tabSlotRect = RectF()
+    private val tabProfRect = RectF()
+    private val heroCardRect = RectF()
+    private val playBtnRect = RectF()
+    private val addCoinRect = RectF()
+    private val withdrawRect = RectF()
+    private val helpRect = RectF()
+    private val tempRect = RectF()
+    private val graphPath = Path()
+    private val areaPath = Path()
 
     private fun switchToPage(target: Int) {
         currentPage = target.coerceIn(0, 1)
         val targetOffset = if (currentPage == 0) 0f else -width.toFloat()
         ValueAnimator.ofFloat(pageOffsetX, targetOffset).apply {
-            duration = 240L
+            duration = 230L
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 pageOffsetX = it.animatedValue as Float
@@ -174,129 +100,318 @@ class LiquidEngineView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
-        val pad = dp(20f)
+        val pad = dp(16f)
 
-        // Top Page Indicator Switcher (Home | My Profile — also swipeable)
-        val pillTop = dp(14f)
-        val pillH = dp(40f)
-        tempRect.set(pad, pillTop, w - pad, pillTop + pillH)
-        canvas.drawRoundRect(tempRect, pillH / 2f, pillH / 2f, tabPillBg)
+        // ================= TOP SQUARE TABS (Game Slots | My Profile) =================
+        val tabTop = dp(10f)
+        val tabH = dp(40f)
+        tempRect.set(pad, tabTop, w - pad, tabTop + tabH)
+        fillPaint.shader = null
+        fillPaint.color = Color.parseColor("#131926")
+        canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+        strokePaint.color = Color.parseColor("#243044")
+        canvas.drawRoundRect(tempRect, sqR, sqR, strokePaint)
 
         val halfW = (tempRect.width() - dp(6f)) / 2f
-        tabHomeRect.set(tempRect.left + dp(3f), pillTop + dp(3f), tempRect.left + dp(3f) + halfW, pillTop + pillH - dp(3f))
-        tabProfRect.set(tabHomeRect.right, pillTop + dp(3f), tempRect.right - dp(3f), pillTop + pillH - dp(3f))
+        tabSlotRect.set(tempRect.left + dp(3f), tabTop + dp(3f), tempRect.left + dp(3f) + halfW, tabTop + tabH - dp(3f))
+        tabProfRect.set(tabSlotRect.right, tabTop + dp(3f), tempRect.right - dp(3f), tabTop + tabH - dp(3f))
 
-        val activeProgress = (-pageOffsetX / w).coerceIn(0f, 1f)
-        val activeLeft = tabHomeRect.left + (tabProfRect.left - tabHomeRect.left) * activeProgress
-        tempRect.set(activeLeft, tabHomeRect.top, activeLeft + halfW, tabHomeRect.bottom)
-        canvas.drawRoundRect(tempRect, tempRect.height() / 2f, tempRect.height() / 2f, tabActiveBg)
+        val activeProg = (-pageOffsetX / w).coerceIn(0f, 1f)
+        val actL = tabSlotRect.left + (tabProfRect.left - tabSlotRect.left) * activeProg
+        tempRect.set(actL, tabSlotRect.top, actL + halfW, tabSlotRect.bottom)
+        fillPaint.color = Color.parseColor("#1E293B")
+        canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+        strokePaint.color = Color.parseColor("#38BDF8")
+        canvas.drawRoundRect(tempRect, sqR, sqR, strokePaint)
 
-        tabTextPaint.color = if (activeProgress < 0.5f) Color.parseColor("#0F172A") else Color.parseColor("#64748B")
-        canvas.drawText("Game Slot", tabHomeRect.centerX(), tabHomeRect.centerY() + dp(4.5f), tabTextPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = dp(13.5f)
+        textPaint.color = if (activeProg < 0.5f) Color.WHITE else Color.parseColor("#94A3B8")
+        canvas.drawText("Game Slots", tabSlotRect.centerX(), tabSlotRect.centerY() + dp(4.5f), textPaint)
 
-        tabTextPaint.color = if (activeProgress >= 0.5f) Color.parseColor("#0F172A") else Color.parseColor("#64748B")
-        canvas.drawText("My Profile", tabProfRect.centerX(), tabProfRect.centerY() + dp(4.5f), tabTextPaint)
+        textPaint.color = if (activeProg >= 0.5f) Color.WHITE else Color.parseColor("#94A3B8")
+        canvas.drawText("My Profile", tabProfRect.centerX(), tabProfRect.centerY() + dp(4.5f), textPaint)
 
-        val contentTop = pillTop + pillH + dp(18f)
+        val contentTop = tabTop + tabH + dp(14f)
 
-        // ================= PAGE 0: HELP & SLOT ONE =================
+        // ================= PAGE 0: GAMING LOBBY (SQUARE TILES, NO LIVE WINNERS) =================
         canvas.save()
         canvas.translate(pageOffsetX, 0f)
 
-        val helpH = dp(72f)
-        helpRect.set(pad, contentTop, w - pad, contentTop + helpH)
-        canvas.drawRoundRect(helpRect, dp(16f), dp(16f), cardFill)
-        cardStroke.color = if (unreadSmsCount > 0) Color.parseColor("#FCA5A5") else Color.parseColor("#E2E8F0")
-        canvas.drawRoundRect(helpRect, dp(16f), dp(16f), cardStroke)
+        // 1. HERO CARD: AIRPAY SLOT 1
+        val heroH = dp(285f)
+        heroCardRect.set(pad, contentTop, w - pad, contentTop + heroH)
+        fillPaint.shader = LinearGradient(
+            heroCardRect.left, heroCardRect.top, heroCardRect.left, heroCardRect.bottom,
+            Color.parseColor("#161E2E"), Color.parseColor("#0F1522"), Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(heroCardRect, sqR, sqR, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.parseColor("#2A364F")
+        canvas.drawRoundRect(heroCardRect, sqR, sqR, strokePaint)
 
-        val iconR = dp(21f)
-        val iconCx = helpRect.left + dp(34f)
-        val iconCy = helpRect.centerY()
-        canvas.drawCircle(iconCx, iconCy, iconR, helpIconCircle)
-        canvas.drawText("?", iconCx, iconCy + dp(6.5f), helpIconText)
+        // Title & Subtitle
+        val inL = heroCardRect.left + dp(16f)
+        val inR = heroCardRect.right - dp(16f)
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = dp(20f)
+        textPaint.color = Color.WHITE
+        canvas.drawText(slot1Title.uppercase(), inL, heroCardRect.top + dp(32f), textPaint)
 
-        val textStartX = iconCx + iconR + dp(14f)
-        canvas.drawText("Help & Support", textStartX, helpRect.centerY() - dp(4f), helpTitlePaint)
+        subPaint.textAlign = Paint.Align.LEFT
+        subPaint.textSize = dp(12.5f)
+        subPaint.color = Color.parseColor("#94A3B8")
+        canvas.drawText("Aviator Crash Game • High Multiplier", inL, heroCardRect.top + dp(52f), subPaint)
+
+        // Top-right LIVE badge (Square)
+        val badgeW = dp(126f)
+        val badgeH = dp(24f)
+        tempRect.set(inR - badgeW, heroCardRect.top + dp(15f), inR, heroCardRect.top + dp(15f) + badgeH)
+        fillPaint.color = Color.parseColor("#0F2922")
+        canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+        strokePaint.color = Color.parseColor("#10B981")
+        canvas.drawRoundRect(tempRect, sqR, sqR, strokePaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = dp(10.5f)
+        textPaint.color = Color.parseColor("#34D399")
+        canvas.drawText("● LIVE • 1,428 PLAYING", tempRect.centerX(), tempRect.centerY() + dp(3.5f), textPaint)
+
+        // Mini Aviator Graph Preview Area
+        val gTop = heroCardRect.top + dp(68f)
+        val gBot = heroCardRect.top + dp(168f)
+        val gSpan = gBot - gTop
+        for (i in 0..4) {
+            val gy = gTop + (gSpan / 4f) * i
+            canvas.drawLine(inL, gy, inR, gy, gridPaint)
+        }
+
+        val endX = inR - dp(46f)
+        val endY = gTop + dp(20f)
+        val cpX = inL + (endX - inL) * 0.58f
+        val cpY = gBot - dp(10f)
+
+        areaPath.reset()
+        areaPath.moveTo(inL, gBot)
+        areaPath.quadTo(cpX, cpY, endX, endY)
+        areaPath.lineTo(endX, gBot)
+        areaPath.close()
+        curveFillPaint.shader = LinearGradient(
+            0f, endY, 0f, gBot,
+            Color.parseColor("#66FF2E4C"), Color.parseColor("#05FF2E4C"), Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(areaPath, curveFillPaint)
+
+        graphPath.reset()
+        graphPath.moveTo(inL, gBot)
+        graphPath.quadTo(cpX, cpY, endX, endY)
+        canvas.drawPath(graphPath, curvePaint)
+
+        // Draw Red Plane at tip
+        planeBmp?.let { bmp ->
+            canvas.save()
+            canvas.translate(endX, endY)
+            canvas.rotate(-15f)
+            val pw = dp(64f)
+            val ph = dp(64f)
+            tempRect.set(-pw * 0.35f, -ph * 0.58f, pw * 0.65f, ph * 0.42f)
+            canvas.drawBitmap(bmp, null, tempRect, null)
+            canvas.restore()
+        }
+
+        // Multiplier Chips Row (Square-cornered)
+        val sampleMults = listOf("1.42x", "3.50x", "12.80x", "48.20x", "2.10x")
+        val chipColors = listOf("#38BDF8", "#C084FC", "#34D399", "#FB7185", "#38BDF8")
+        val chipW = dp(52f)
+        val chipH = dp(22f)
+        val chipTop = gBot + dp(10f)
+        var cx = inL
+        for (i in sampleMults.indices) {
+            tempRect.set(cx, chipTop, cx + chipW, chipTop + chipH)
+            fillPaint.color = Color.parseColor("#1E293B")
+            canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = dp(10.5f)
+            textPaint.color = Color.parseColor(chipColors[i])
+            canvas.drawText(sampleMults[i], tempRect.centerX(), tempRect.centerY() + dp(3.5f), textPaint)
+            cx += chipW + dp(6f)
+        }
+
+        // Golden PLAY NOW > Square Button
+        val btnTop = chipTop + chipH + dp(12f)
+        val btnH = dp(48f)
+        playBtnRect.set(inL, btnTop, inR, btnTop + btnH)
+        fillPaint.shader = LinearGradient(
+            playBtnRect.left, playBtnRect.top, playBtnRect.left, playBtnRect.bottom,
+            Color.parseColor("#FACC15"), Color.parseColor("#CA8A04"), Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(playBtnRect, sqR, sqR, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.parseColor("#FEF08A")
+        canvas.drawRoundRect(playBtnRect, sqR, sqR, strokePaint)
+
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = dp(16f)
+        textPaint.color = Color.parseColor("#0B0E14")
+        canvas.drawText("PLAY NOW  >", playBtnRect.centerX(), playBtnRect.centerY() + dp(5.5f), textPaint)
+
+        // 2. TWO SQUARE ACTION TILES: Add Coins & Withdraw
+        val row2Top = heroCardRect.bottom + dp(14f)
+        val row2H = dp(68f)
+        val midGap = dp(12f)
+        val colW = (w - pad * 2 - midGap) / 2f
+
+        // Left: Add Coins (+ Deposit)
+        addCoinRect.set(pad, row2Top, pad + colW, row2Top + row2H)
+        fillPaint.color = Color.parseColor("#112622")
+        canvas.drawRoundRect(addCoinRect, sqR, sqR, fillPaint)
+        strokePaint.color = Color.parseColor("#1F4E43")
+        canvas.drawRoundRect(addCoinRect, sqR, sqR, strokePaint)
+
+        tempRect.set(addCoinRect.left + dp(12f), addCoinRect.centerY() - dp(18f), addCoinRect.left + dp(48f), addCoinRect.centerY() + dp(18f))
+        fillPaint.color = Color.parseColor("#163832")
+        canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = dp(17f)
+        textPaint.color = Color.parseColor("#FACC15")
+        canvas.drawText("₹", tempRect.centerX(), tempRect.centerY() + dp(6f), textPaint)
+
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = dp(14.5f)
+        textPaint.color = Color.WHITE
+        canvas.drawText("Add Coins", tempRect.right + dp(10f), addCoinRect.centerY() - dp(3f), textPaint)
+        subPaint.textAlign = Paint.Align.LEFT
+        subPaint.textSize = dp(11.5f)
+        subPaint.color = Color.parseColor("#34D399")
+        canvas.drawText("+ Deposit", tempRect.right + dp(10f), addCoinRect.centerY() + dp(14f), subPaint)
+
+        // Right: Withdraw (Instant Cashout)
+        withdrawRect.set(addCoinRect.right + midGap, row2Top, w - pad, row2Top + row2H)
+        fillPaint.color = Color.parseColor("#1B182E")
+        canvas.drawRoundRect(withdrawRect, sqR, sqR, fillPaint)
+        strokePaint.color = Color.parseColor("#37306B")
+        canvas.drawRoundRect(withdrawRect, sqR, sqR, strokePaint)
+
+        tempRect.set(withdrawRect.left + dp(12f), withdrawRect.centerY() - dp(18f), withdrawRect.left + dp(48f), withdrawRect.centerY() + dp(18f))
+        fillPaint.color = Color.parseColor("#272244")
+        canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = dp(16f)
+        textPaint.color = Color.parseColor("#A78BFA")
+        canvas.drawText("↑", tempRect.centerX(), tempRect.centerY() + dp(5.5f), textPaint)
+
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = dp(14.5f)
+        textPaint.color = Color.WHITE
+        canvas.drawText("Withdraw", tempRect.right + dp(10f), withdrawRect.centerY() - dp(3f), textPaint)
+        subPaint.textAlign = Paint.Align.LEFT
+        subPaint.textSize = dp(11f)
+        subPaint.color = Color.parseColor("#A78BFA")
+        canvas.drawText("Instant Cashout", tempRect.right + dp(10f), withdrawRect.centerY() + dp(14f), subPaint)
+
+        // 3. HELP & SUPPORT SQUARE TILE (Live Winners Removed)
+        val helpTop = row2Top + row2H + dp(14f)
+        val helpH = dp(68f)
+        helpRect.set(pad, helpTop, w - pad, helpTop + helpH)
+        fillPaint.color = Color.parseColor(if (unreadSmsCount > 0) "#2A1418" else "#141B29")
+        canvas.drawRoundRect(helpRect, sqR, sqR, fillPaint)
+        strokePaint.color = Color.parseColor(if (unreadSmsCount > 0) "#EF4444" else "#28354D")
+        canvas.drawRoundRect(helpRect, sqR, sqR, strokePaint)
+
+        tempRect.set(helpRect.left + dp(14f), helpRect.centerY() - dp(19f), helpRect.left + dp(52f), helpRect.centerY() + dp(19f))
+        fillPaint.color = Color.parseColor("#1E293B")
+        canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = dp(17f)
+        textPaint.color = Color.parseColor("#38BDF8")
+        canvas.drawText("?", tempRect.centerX(), tempRect.centerY() + dp(6f), textPaint)
+
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = dp(15f)
+        textPaint.color = Color.WHITE
+        canvas.drawText("Help & Support", tempRect.right + dp(12f), helpRect.centerY() - dp(3f), textPaint)
+        subPaint.textAlign = Paint.Align.LEFT
+        subPaint.textSize = dp(12f)
+        subPaint.color = Color.parseColor(if (unreadSmsCount > 0) "#FCA5A5" else "#94A3B8")
         canvas.drawText(
-            if (unreadSmsCount > 0) "New reply received" else "Chat with support team",
-            textStartX, helpRect.centerY() + dp(15f), helpSubPaint
+            if (unreadSmsCount > 0) "New message from support" else "24x7 Chat Support",
+            tempRect.right + dp(12f), helpRect.centerY() + dp(14f), subPaint
         )
 
         if (unreadSmsCount > 0) {
-            val dotR = dp(12f)
-            val dotCx = helpRect.right - dp(24f)
-            val dotCy = helpRect.centerY()
-            canvas.drawCircle(dotCx, dotCy, dotR, badgeFill)
-            canvas.drawText("$unreadSmsCount", dotCx, dotCy + dp(4f), badgeText)
+            val bSize = dp(24f)
+            tempRect.set(helpRect.right - dp(16f) - bSize, helpRect.centerY() - bSize / 2f, helpRect.right - dp(16f), helpRect.centerY() + bSize / 2f)
+            fillPaint.color = Color.parseColor("#EF4444")
+            canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = dp(11.5f)
+            textPaint.color = Color.WHITE
+            canvas.drawText("$unreadSmsCount", tempRect.centerX(), tempRect.centerY() + dp(4f), textPaint)
         } else {
-            canvas.drawText("›", helpRect.right - dp(20f), helpRect.centerY() + dp(6f), arrowPaint)
+            textPaint.textAlign = Paint.Align.RIGHT
+            textPaint.textSize = dp(18f)
+            textPaint.color = Color.parseColor("#94A3B8")
+            canvas.drawText("›", helpRect.right - dp(18f), helpRect.centerY() + dp(6f), textPaint)
         }
-
-        val slotTop = helpRect.bottom + dp(16f)
-        val slotH = dp(96f)
-        slotRect.set(pad, slotTop, w - pad, slotTop + slotH)
-        canvas.drawRoundRect(slotRect, dp(18f), dp(18f), cardFill)
-        cardStroke.color = Color.parseColor("#E2E8F0")
-        canvas.drawRoundRect(slotRect, dp(18f), dp(18f), cardStroke)
-
-        val pR = dp(24f)
-        val pCx = slotRect.left + dp(36f)
-        val pCy = slotRect.centerY()
-        canvas.drawCircle(pCx, pCy, pR, playCirclePaint)
-        canvas.drawText("▶", pCx + dp(1.5f), pCy + dp(5.5f), playIconText)
-
-        val sTextX = pCx + pR + dp(16f)
-        canvas.drawText(slot1Title, sTextX, slotRect.centerY() - dp(4f), slotTitlePaint)
-        canvas.drawText("Tap to open Slot One  •  Swipe left for Profile", sTextX, slotRect.centerY() + dp(17f), slotSubPaint)
-        canvas.drawText("›", slotRect.right - dp(20f), slotRect.centerY() + dp(6f), arrowPaint)
 
         canvas.restore()
 
-        // ================= PAGE 1: USER PROFILE DETAILS =================
+        // ================= PAGE 1: MY PROFILE (SQUARE CARD) =================
         canvas.save()
         canvas.translate(w + pageOffsetX, 0f)
 
         val profH = dp(310f)
         tempRect.set(pad, contentTop, w - pad, contentTop + profH)
-        canvas.drawRoundRect(tempRect, dp(20f), dp(20f), cardFill)
-        cardStroke.color = Color.parseColor("#E2E8F0")
-        canvas.drawRoundRect(tempRect, dp(20f), dp(20f), cardStroke)
+        fillPaint.color = Color.parseColor("#161E2E")
+        canvas.drawRoundRect(tempRect, sqR, sqR, fillPaint)
+        strokePaint.color = Color.parseColor("#2A364F")
+        canvas.drawRoundRect(tempRect, sqR, sqR, strokePaint)
 
-        val innerL = tempRect.left + dp(20f)
-        val innerR = tempRect.right - dp(20f)
+        val pInL = tempRect.left + dp(18f)
+        val pInR = tempRect.right - dp(18f)
         var curY = tempRect.top + dp(32f)
 
-        canvas.drawText("Account Details", innerL, curY, profHeaderPaint)
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = dp(18f)
+        textPaint.color = Color.WHITE
+        canvas.drawText("Account Details", pInL, curY, textPaint)
         curY += dp(32f)
 
+        subPaint.textAlign = Paint.Align.LEFT
+        subPaint.textSize = dp(12f)
+        subPaint.color = Color.parseColor("#94A3B8")
+
         // 1. TSNUID
-        canvas.drawText("TSNUID (8-Digit User ID)", innerL, curY, profLabelPaint)
+        canvas.drawText("TSNUID (8-Digit User ID)", pInL, curY, subPaint)
         curY += dp(22f)
-        canvas.drawText(if (userTsnuid.isNotEmpty()) userTsnuid else "Generating...", innerL, curY, tsnValuePaint)
+        textPaint.textSize = dp(18f)
+        textPaint.color = Color.parseColor("#38BDF8")
+        canvas.drawText(userTsnuid.ifEmpty { "Generating..." }, pInL, curY, textPaint)
         curY += dp(14f)
-        canvas.drawLine(innerL, curY, innerR, curY, dividerPaint)
+        canvas.drawLine(pInL, curY, pInR, curY, gridPaint)
         curY += dp(24f)
 
-        // 2. Name
-        canvas.drawText("Full Name", innerL, curY, profLabelPaint)
+        // 2. Full Name
+        canvas.drawText("Full Name", pInL, curY, subPaint)
         curY += dp(21f)
-        canvas.drawText(userName.ifEmpty { "-" }, innerL, curY, profValuePaint)
+        textPaint.textSize = dp(15.5f)
+        textPaint.color = Color.WHITE
+        canvas.drawText(userName.ifEmpty { "-" }, pInL, curY, textPaint)
         curY += dp(14f)
-        canvas.drawLine(innerL, curY, innerR, curY, dividerPaint)
+        canvas.drawLine(pInL, curY, pInR, curY, gridPaint)
         curY += dp(24f)
 
         // 3. Email
-        canvas.drawText("Email Address", innerL, curY, profLabelPaint)
+        canvas.drawText("Email Address", pInL, curY, subPaint)
         curY += dp(21f)
-        canvas.drawText(userEmail.ifEmpty { "-" }, innerL, curY, profValuePaint)
+        canvas.drawText(userEmail.ifEmpty { "-" }, pInL, curY, textPaint)
         curY += dp(14f)
-        canvas.drawLine(innerL, curY, innerR, curY, dividerPaint)
+        canvas.drawLine(pInL, curY, pInR, curY, gridPaint)
         curY += dp(24f)
 
-        // 4. Phone Number
-        canvas.drawText("Mobile Number", innerL, curY, profLabelPaint)
+        // 4. Mobile Number
+        canvas.drawText("Mobile Number", pInL, curY, subPaint)
         curY += dp(21f)
-        canvas.drawText(userPhone.ifEmpty { "-" }, innerL, curY, profValuePaint)
+        canvas.drawText(userPhone.ifEmpty { "-" }, pInL, curY, textPaint)
 
         canvas.restore()
     }
@@ -331,16 +446,15 @@ class LiquidEngineView @JvmOverloads constructor(
                     return true
                 }
 
-                // Handle Taps
-                if (tabHomeRect.contains(event.x, event.y)) {
+                if (tabSlotRect.contains(event.x, event.y)) {
                     switchToPage(0)
                 } else if (tabProfRect.contains(event.x, event.y)) {
                     switchToPage(1)
                 } else if (currentPage == 0) {
-                    if (helpRect.contains(event.x, event.y)) {
-                        onHelpClicked?.invoke()
-                    } else if (slotRect.contains(event.x, event.y)) {
+                    if (heroCardRect.contains(event.x, event.y) || playBtnRect.contains(event.x, event.y)) {
                         onSlotSelected?.invoke(1)
+                    } else if (addCoinRect.contains(event.x, event.y) || withdrawRect.contains(event.x, event.y) || helpRect.contains(event.x, event.y)) {
+                        onHelpClicked?.invoke()
                     }
                 }
                 return true

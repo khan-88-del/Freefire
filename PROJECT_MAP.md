@@ -17,7 +17,7 @@
 ## 3. Android App Structure (`com.airpay.app`)
 - `SplashActivity.kt` -> 4.5s timer, 9:16 `splash_bg.png`, thick yellow progress bar, routes to `LoginActivity`
 - `LoginActivity.kt` + `activity_login.xml` -> Login & Registration (`Account not found` on wrong password/user, English password non-recovery warning on registration)
-- `MainActivity.kt` + `LiquidEngineView.kt` -> White Material UI (`#F8FAFC`) with swipeable **Game Slot** (Help & Support + Slot One) and **My Profile** (`tsnuid`, Full Name, Email, Mobile Number)
+- `MainActivity.kt` + `LiquidEngineView.kt` -> Dark Gaming Lobby UI (`#0B0E14`) with sharp square-cornered cards (`4dp` corners), `AIRPAY SLOT 1` hero card with plane curve preview + golden `PLAY NOW >` button, `Add Coins` & `Withdraw` square tiles, `Help & Support` (`24x7 Chat Support`) square tile (Live Winners removed), and swipeable `My Profile` (`tsnuid`, Name, Email, Phone)
 - `ChatActivity.kt` -> White Material chat with `Solved` / `Not Solved` buttons, photo attachment (`📷`), timestamps, local phone persistence, and 300ms fast polling
 - `WebGameActivity.kt` + `assets/slot1.html` + `assets/crash.mp3` -> Spribe Aviator UI with `crash.mp3`, 2 stacked `Bet | Auto` cards, and 400+ realistic Indian player handles in organic bursts
 - CI/CD: `.github/workflows/build.yml` (Google Maven mirror + Gradle cache)
