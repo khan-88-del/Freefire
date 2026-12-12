@@ -15,7 +15,6 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
 
     private val BASE_URL = "https://grow-fly.onrender.com"
-    private var slot1Url = "https://grow-fly.onrender.com/slot1"
     private var isSyncing = false
 
     private val syncHandler = Handler(Looper.getMainLooper())
@@ -50,9 +49,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         liquidView.onSlotSelected = {
-            val intent = Intent(this, WebGameActivity::class.java)
-            intent.putExtra("GAME_URL", slot1Url)
-            startActivity(intent)
+            startActivity(Intent(this, WebGameActivity::class.java))
         }
     }
 
@@ -83,8 +80,6 @@ class MainActivity : AppCompatActivity() {
 
                 if (json.optBoolean("success", false)) {
                     val cfg = json.getJSONObject("config")
-                    val fetchedUrl = cfg.optString("slot1_url", "")
-                    if (fetchedUrl.startsWith("http")) slot1Url = fetchedUrl
                     val s1Name = cfg.optString("slot1_name", "Grow Fly Aviator")
 
                     val userObj = json.optJSONObject("user")
