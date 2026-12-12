@@ -60,6 +60,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        liquidView.onAddCoinsClicked = {
+            startActivity(Intent(this, AddCoinsActivity::class.java))
+        }
+
+        liquidView.onWalletClicked = {
+            startActivity(Intent(this, WalletHistoryActivity::class.java))
+        }
+
         liquidView.onHelpClicked = {
             startActivity(Intent(this, ChatActivity::class.java))
         }

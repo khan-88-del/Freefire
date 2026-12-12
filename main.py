@@ -14,6 +14,8 @@ from firebase_admin import credentials, db
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.secret_key = os.environ.get("SECRET_KEY", "airpay-growfly-super-secret-2026")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASS", "atif809047")
+MERCHANT_UPI_ID = "6387982416-oa1b@ibl"
+MERCHANT_NAME = "airpay"
 
 POSSIBLE_URLS = [
     os.environ.get("FIREBASE_DB_URL", "").strip(),
@@ -76,8 +78,10 @@ IST = timezone(timedelta(hours=5, minutes=30))
 def ist_time_str():
     return datetime.now(IST).strftime("%d %b, %I:%M %p")
 
+def ist_date_key():
+    return datetime.now(IST).strftime("%Y-%m-%d")
+
 def generate_tsnuid(existing_users=None):
-    """Generates an 8-character uppercase alphanumeric ID (letters + digits mixed)."""
     letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
     digits = "23456789"
     pool = letters + digits
@@ -85,7 +89,6 @@ def generate_tsnuid(existing_users=None):
     for _ in range(100):
         chars = [secrets.choice(letters), secrets.choice(digits)]
         chars += [secrets.choice(pool) for _ in range(6)]
-        # Secure shuffle
         for i in range(len(chars) - 1, 0, -1):
             j = secrets.randbelow(i + 1)
             chars[i], chars[j] = chars[j], chars[i]
@@ -102,6 +105,129 @@ def ensure_user_tsnuid(uid, u):
     if db_ready and uid:
         db.reference(f"users/{uid}").update({"tsnuid": tsn})
     return tsn
+
+# ==================== DAILY UNIQUE RANDOM PAISE PAYMENT ENGINE ====================
+
+ALLOWED_PACKAGES = {
+    100: 100,
+    200: 200,
+    500: 500,
+    1000: 1000,
+    10000: 10000
+}
+
+def generate_daily_unique_amount(base_rupees):
+    """
+    Generates a unique payment amount with random paise around base_rupees
+    (e.g., for 100 -> 99.01 to 100.99, such as 99.50 or 99.80) that has NOT
+    been used anywhere today (IST) across any user or repeat request.
+    """
+    today_key = ist_date_key()
+    used_today = set()
+    if db_ready:
+        existing = db.reference(f"daily_used_amounts/{today_key}").get() or {}
+        if isinstance(existing, dict):
+            used_today = set(existing.keys())
+
+    # Range: [base - 0.99, base + 0.99] excluding exact .00 so every user has unique paise
+    for _ in range(300):
+        offset_cents = secrets.randbelow(199) - 99  # -99 to +99 paise
+        if offset_cents == 0:
+            offset_cents = 50
+        exact_val = round(float(base_rupees) + (offset_cents / 100.0), 2)
+        amt_str = f"{exact_val:.2f}"
+        safe_key = amt_str.replace(".", "_")
+        if safe_key not in used_today:
+            if db_ready:
+                db.reference(f"daily_used_amounts/{today_key}/{safe_key}").set(int(time.time()))
+            return amt_str
+
+    # Fallback scan across all 198 paise slots
+    for offset_cents in range(-99, 100):
+        if offset_cents == 0:
+            continue
+        exact_val = round(float(base_rupees) + (offset_cents / 100.0), 2)
+        amt_str = f"{exact_val:.2f}"
+        safe_key = amt_str.replace(".", "_")
+        if safe_key not in used_today:
+            if db_ready:
+                db.reference(f"daily_used_amounts/{today_key}/{safe_key}").set(int(time.time()))
+            return amt_str
+
+    return f"{float(base_rupees) - 0.17:.2f}"
+
+@app.route("/api/payment/create", methods=["POST"])
+def api_payment_create():
+    if not db_ready:
+        return jsonify({"success": False, "message": "Server offline"}), 500
+    data = request.get_json(silent=True) or {}
+    uid = str(data.get("uid", "")).strip()
+    try:
+        pkg_amount = int(data.get("package_amount", 0))
+    except Exception:
+        pkg_amount = 0
+
+    if not uid or pkg_amount not in ALLOWED_PACKAGES:
+        return jsonify({"success": False, "message": "Invalid package selected"}), 400
+
+    u = db.reference(f"users/{uid}").get()
+    if not u:
+        return jsonify({"success": False, "message": "User not found"}), 404
+
+    tsn = ensure_user_tsnuid(uid, u)
+    coins_to_credit = ALLOWED_PACKAGES[pkg_amount]
+    exact_pay_amount = generate_daily_unique_amount(pkg_amount)
+
+    req_id = "PAY" + datetime.now(IST).strftime("%m%d") + secrets.token_hex(3).upper()
+    now_ms = int(time.time() * 1000)
+    time_str = ist_time_str()
+
+    # Build standard UPI URI with locked exact amount (am) and Request ID note (tn)
+    upi_uri = (
+        f"upi://pay?pa={MERCHANT_UPI_ID}"
+        f"&pn={MERCHANT_NAME}"
+        f"&am={exact_pay_amount}"
+        f"&cu=INR"
+        f"&tn={req_id}"
+    )
+
+    record = {
+        "request_id": req_id,
+        "uid": uid,
+        "tsnuid": tsn,
+        "user_name": u.get("name", "User"),
+        "user_phone": u.get("phone", ""),
+        "package_rupees": pkg_amount,
+        "exact_pay_amount": exact_pay_amount,
+        "coins": coins_to_credit,
+        "status": "PENDING",
+        "created_at": now_ms,
+        "time_str": time_str,
+        "date_key": ist_date_key()
+    }
+    db.reference(f"payment_requests/{req_id}").set(record)
+
+    return jsonify({
+        "success": True,
+        "request_id": req_id,
+        "exact_pay_amount": exact_pay_amount,
+        "coins": coins_to_credit,
+        "upi_uri": upi_uri,
+        "status": "PENDING",
+        "time_str": time_str
+    })
+
+@app.route("/api/payment/user/<uid>", methods=["GET"])
+def api_payment_user_list(uid):
+    if not db_ready or not uid:
+        return jsonify({"success": True, "requests": []})
+    all_reqs = db.reference("payment_requests").get() or {}
+    user_reqs = []
+    for k, v in all_reqs.items():
+        if isinstance(v, dict) and v.get("uid") == uid:
+            user_reqs.append(v)
+    user_reqs.sort(key=lambda x: int(x.get("created_at", 0)), reverse=True)
+    return jsonify({"success": True, "requests": user_reqs[:50]})
 
 # ==================== AVIATOR ENGINE: 4-TIER DETECTOR + UNIQUE BOT + 16s FAILSAFE ====================
 
@@ -344,7 +470,7 @@ def get_config():
         pass
     return default_cfg
 
-# ==================== SUPPORT CHAT RELAY APIS (PHONE HISTORY RESTORE + PHOTOS + SOLVED) ====================
+# ==================== SUPPORT CHAT RELAY APIS ====================
 
 @app.route("/api/support/send", methods=["POST"])
 def api_support_send():
@@ -356,7 +482,7 @@ def api_support_send():
     text = str(data.get("text", "")).strip()
     image_b64 = str(data.get("image", "")).strip()
     time_str = str(data.get("time_str", "")).strip() or ist_time_str()
-    phone_history = data.get("phone_history")  # Full saved history from user phone restored when user sends msg
+    phone_history = data.get("phone_history")
 
     if not uid or (not text and not image_b64):
         return jsonify({"success": False}), 400
@@ -365,7 +491,6 @@ def api_support_send():
     thread_ref = db.reference(f"support_chats/{uid}")
     thread_data = thread_ref.get() or {}
 
-    # Restore full saved phone history back into admin view when user sends a new message
     if sender == "user" and isinstance(phone_history, list) and len(phone_history) > 0:
         restored_map = {}
         for idx, item in enumerate(phone_history[-100:]):
@@ -434,7 +559,6 @@ def api_support_poll(uid):
 
     unread_user = int(t.get("unread_user", 0))
     if mark_read and len(msgs) > 0:
-        # Once delivered to user phone storage, clear messages from server/admin side
         thread_ref.child("messages").delete()
         thread_ref.update({"unread_user": 0, "unread_admin": 0})
         unread_user = 0
@@ -722,7 +846,6 @@ def api_aviator_cashout():
 def home():
     return redirect(url_for("admin_login"))
 
-
 @app.route("/api/user/update-name", methods=["POST"])
 def api_user_update_name():
     if not db_ready:
@@ -938,6 +1061,7 @@ ADMIN_DASHBOARD_HTML = """
   .btn-preset { background:#1e293b; color:#ffd600; border:1px solid #334155; }
   .btn-yellow { background:#ffd600; color:#0b0e14; width:100%; }
   .btn-cyan { background:#00e5ff; color:#0b0e14; }
+  .btn-green { background:#22c55e; color:#0b0e14; }
   .btn-red { background:#ef4444; color:#fff; }
   label { display:block; font-size:13px; color:#94a3b8; margin-bottom:6px; }
   input[type=text], input[type=number] { width:100%; box-sizing:border-box; padding:11px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:#fff; margin-bottom:12px; font-size:14px; }
@@ -1020,6 +1144,34 @@ ADMIN_DASHBOARD_HTML = """
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- COIN DEPOSIT / PAYMENT REQUESTS SECTION -->
+  <div class="card">
+    <h2>Coin Deposit Requests ({{ pay_requests|length }})</h2>
+    <input type="text" id="paySearchInput" oninput="filterPayments()" placeholder="🔍 Search by Request ID, Exact Amount (e.g. 99.80), Name, or tsnuid...">
+    {% for r in pay_requests %}
+    <div class="user-item searchable-pay" data-pay="{{ (r.request_id ~ ' ' ~ r.exact_pay_amount ~ ' ' ~ r.user_name ~ ' ' ~ r.tsnuid ~ ' ' ~ r.user_phone)|lower }}">
+      <div class="user-head">
+        <span><span class="tsn-tag">{{ r.request_id }}</span> {{ r.user_name }} ({{ r.tsnuid }})</span>
+        <span style="color:#ffd600;font-size:15px;">₹{{ r.exact_pay_amount }} → {{ r.coins }} Coins</span>
+      </div>
+      <div class="user-sub">
+        Phone: {{ r.user_phone }} • {{ r.time_str }} •
+        Status: <b style="color:{{ '#22c55e' if r.status == 'APPROVED' else ('#ef4444' if r.status == 'REJECTED' else '#facc15') }};">{{ r.status }}</b>
+      </div>
+      {% if r.status == 'PENDING' %}
+      <form class="row" method="POST" action="/admin/payment-action">
+        <input type="hidden" name="request_id" value="{{ r.request_id }}">
+        <input type="number" name="custom_coins" value="{{ r.coins }}" placeholder="Coins">
+        <button type="submit" name="action" value="approve" class="btn btn-green">✓ Add Coins</button>
+        <button type="submit" name="action" value="reject" class="btn btn-red">Reject</button>
+      </form>
+      {% endif %}
+    </div>
+    {% else %}
+    <p style="color:#64748b; font-size:13px;">Abhi koi payment request nahi hai.</p>
+    {% endfor %}
   </div>
 
   <div class="card">
@@ -1133,6 +1285,14 @@ ADMIN_DASHBOARD_HTML = """
     const q = (document.getElementById("userSearchInput").value || "").trim().toLowerCase();
     document.querySelectorAll(".searchable-user").forEach(el => {
       const hay = el.getAttribute("data-search") || "";
+      el.style.display = (!q || hay.includes(q)) ? "block" : "none";
+    });
+  }
+
+  function filterPayments() {
+    const q = (document.getElementById("paySearchInput").value || "").trim().toLowerCase();
+    document.querySelectorAll(".searchable-pay").forEach(el => {
+      const hay = el.getAttribute("data-pay") || "";
       el.style.display = (!q || hay.includes(q)) ? "block" : "none";
     });
   }
@@ -1363,12 +1523,18 @@ def admin_dashboard():
     if not session.get("is_admin"):
         return redirect(url_for("admin_login"))
     users = {}
+    pay_requests = []
     if db_ready:
         try:
             users = db.reference("users").get() or {}
             for uid, u in users.items():
                 if isinstance(u, dict) and len(str(u.get("tsnuid", ""))) != 8:
                     u["tsnuid"] = ensure_user_tsnuid(uid, u)
+            raw_reqs = db.reference("payment_requests").get() or {}
+            for k, v in raw_reqs.items():
+                if isinstance(v, dict):
+                    pay_requests.append(v)
+            pay_requests.sort(key=lambda x: (x.get("status") == "PENDING", int(x.get("created_at", 0))), reverse=True)
         except Exception:
             pass
     return render_template_string(
@@ -1376,8 +1542,39 @@ def admin_dashboard():
         config=get_config(),
         game=get_game_state(include_secret=True),
         users=users,
+        pay_requests=pay_requests,
         msg=request.args.get("msg")
     )
+
+@app.route("/admin/payment-action", methods=["POST"])
+def admin_payment_action():
+    if not session.get("is_admin"):
+        return redirect(url_for("admin_login"))
+    if not db_ready:
+        return redirect(url_for("admin_dashboard"))
+
+    req_id = request.form.get("request_id", "").strip()
+    action = request.form.get("action", "").strip()
+    req_ref = db.reference(f"payment_requests/{req_id}")
+    req_data = req_ref.get()
+    if not req_data:
+        return redirect(url_for("admin_dashboard", msg="Request not found!"))
+
+    if action == "approve":
+        if req_data.get("status") != "APPROVED":
+            uid = req_data.get("uid")
+            coins_add = int(request.form.get("custom_coins", req_data.get("coins", 0)))
+            u_ref = db.reference(f"users/{uid}")
+            u = u_ref.get() or {}
+            curr_bal = int(u.get("balance", 0))
+            u_ref.update({"balance": curr_bal + coins_add})
+            req_ref.update({"status": "APPROVED", "coins": coins_add, "approved_at": int(time.time() * 1000)})
+            return redirect(url_for("admin_dashboard", msg=f"✓ Added {coins_add} Coins to {req_data.get('user_name')} ({req_id})!"))
+    elif action == "reject":
+        req_ref.update({"status": "REJECTED"})
+        return redirect(url_for("admin_dashboard", msg=f"Rejected request {req_id}"))
+
+    return redirect(url_for("admin_dashboard"))
 
 @app.route("/admin/aviator-control", methods=["POST"])
 def admin_aviator_control():

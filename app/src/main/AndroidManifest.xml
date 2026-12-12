@@ -42,5 +42,15 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".AddCoinsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".WalletHistoryActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
     </application>
 </manifest>
