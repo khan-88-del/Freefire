@@ -15,8 +15,7 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
 
     private val BASE_URL = "https://grow-fly.onrender.com"
-    private var slot1Url = ""
-    private var slot2Url = ""
+    private var slot1Url = "https://grow-fly.onrender.com/slot1"
     private var isSyncing = false
 
     private val syncHandler = Handler(Looper.getMainLooper())
@@ -46,23 +45,14 @@ class MainActivity : AppCompatActivity() {
         syncRunnable = object : Runnable {
             override fun run() {
                 fetchLiveState(userUid, tvUserBadge, liquidView)
-                syncHandler.postDelayed(this, 2000L) // Har 2 second me live refresh
+                syncHandler.postDelayed(this, 2000L)
             }
         }
 
-        liquidView.onSlotSelected = { slot ->
-            val targetUrl = if (slot == 1) slot1Url else slot2Url
-            if (targetUrl.startsWith("http")) {
-                val intent = Intent(this, WebGameActivity::class.java)
-                intent.putExtra("GAME_URL", targetUrl)
-                startActivity(intent)
-            } else {
-                Toast.makeText(
-                    this,
-                    "Slot $slot ka URL Admin Panel (/admin) se set karein",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+        liquidView.onSlotSelected = {
+            val intent = Intent(this, WebGameActivity::class.java)
+            intent.putExtra("GAME_URL", slot1Url)
+            startActivity(intent)
         }
     }
 
@@ -93,10 +83,9 @@ class MainActivity : AppCompatActivity() {
 
                 if (json.optBoolean("success", false)) {
                     val cfg = json.getJSONObject("config")
-                    slot1Url = cfg.optString("slot1_url", "")
-                    slot2Url = cfg.optString("slot2_url", "")
-                    val s1Name = cfg.optString("slot1_name", "airpay slot 1")
-                    val s2Name = cfg.optString("slot2_name", "airpay slot 2")
+                    val fetchedUrl = cfg.optString("slot1_url", "")
+                    if (fetchedUrl.startsWith("http")) slot1Url = fetchedUrl
+                    val s1Name = cfg.optString("slot1_name", "Grow Fly Aviator")
 
                     val userObj = json.optJSONObject("user")
                     runOnUiThread {
@@ -117,9 +106,8 @@ class MainActivity : AppCompatActivity() {
                             badge.text = "$liveName • ₹$liveBal"
                         }
 
-                        if (liquidView.slot1Title != s1Name || liquidView.slot2Title != s2Name) {
+                        if (liquidView.slot1Title != s1Name) {
                             liquidView.slot1Title = s1Name
-                            liquidView.slot2Title = s2Name
                             liquidView.invalidate()
                         }
                     }

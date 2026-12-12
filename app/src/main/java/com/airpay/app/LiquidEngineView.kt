@@ -15,8 +15,7 @@ class LiquidEngineView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     var onSlotSelected: ((Int) -> Unit)? = null
-    var slot1Title: String = "airpay slot 1"
-    var slot2Title: String = "airpay slot 2"
+    var slot1Title: String = "Grow Fly Aviator"
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * density
@@ -34,19 +33,18 @@ class LiquidEngineView @JvmOverloads constructor(
         textSize = dp(12.5f)
     }
 
-    // 1. Liquid Tabs State (Hold & Drag enabled)
-    private val tabs = listOf("Feed", "Explore", "airpay", "Slots")
+    // 1. Liquid Tabs State
+    private val tabs = listOf("Feed", "Explore", "airpay", "Slot 1")
     private var selectedTab = 2
     private var tabBlobX = 0f
     private var tabStretch = 0f
     private var isDraggingTab = false
     private var tabAnimator: ValueAnimator? = null
 
-    // 2. OTP / Slot Fusion State
+    // 2. Slot One Fusion State (4 tiles -> 1 Slot One Capsule)
     private var fusionProgress = 0f
-    private var activeSlot = 1
 
-    // 3. Split Confirm State
+    // 3. Split Confirm State (Launch Slot One)
     private var splitProgress = 0f
     private var deployed = false
 
@@ -95,9 +93,7 @@ class LiquidEngineView @JvmOverloads constructor(
         val cx = w / 2f
         val totalW = w - pad * 2
 
-        // ==========================================
-        // 1. LIQUID TABS (Hold & Slide like iOS)
-        // ==========================================
+        // 1. LIQUID TABS
         val tabTop = h * 0.04f
         val tabH = dp(52f)
         trackRect.set(pad, tabTop, w - pad, tabTop + tabH)
@@ -132,14 +128,12 @@ class LiquidEngineView @JvmOverloads constructor(
             canvas.drawText(tabs[i], tx, trackRect.centerY() + dp(5f), textPaint)
         }
 
-        // ==========================================
-        // 2. OTP FUSION (4 Glass Tiles -> 1 Capsule)
-        // ==========================================
+        // 2. SLOT ONE FUSION (4 Tiles -> Slot One)
         val fusTop = h * 0.25f
         val fusH = dp(64f)
         subTextPaint.textSize = dp(12.5f)
         canvas.drawText(
-            if (fusionProgress > 0.85f) "Slot $activeSlot Ready" else "Tap tiles to fuse airpay slot",
+            if (fusionProgress > 0.85f) "Tap to Enter Slot One" else "Tap tiles to unlock Slot One",
             cx, fusTop - dp(10f), subTextPaint
         )
 
@@ -172,19 +166,17 @@ class LiquidEngineView @JvmOverloads constructor(
             )
             textPaint.color = Color.WHITE
             textPaint.textSize = dp(17f)
-            canvas.drawText("✓ ${if (activeSlot == 1) slot1Title else slot2Title}", cx, fusionRect.centerY() + dp(6f), textPaint)
+            canvas.drawText("▶ $slot1Title", cx, fusionRect.centerY() + dp(6f), textPaint)
         }
 
-        // ==========================================
-        // 3. SPLIT CONFIRM (1 Pill -> Cancel / Confirm)
-        // ==========================================
+        // 3. SPLIT CONFIRM (Launch Slot One)
         val splitTop = h * 0.49f
         val splitH = dp(60f)
         canvas.drawText(
             when {
-                deployed -> "$slot2Title launched"
-                splitProgress > 0.5f -> "Confirm launch?"
-                else -> "Tap to split launch control"
+                deployed -> "$slot1Title active"
+                splitProgress > 0.5f -> "Confirm launch Slot One?"
+                else -> "Quick launch Slot One"
             },
             cx, splitTop - dp(10f), subTextPaint
         )
@@ -193,12 +185,12 @@ class LiquidEngineView @JvmOverloads constructor(
             itemRect.set(pad, splitTop, w - pad, splitTop + splitH)
             val topC = if (deployed) Color.parseColor("#059669") else Color.parseColor("#1E293B")
             val botC = if (deployed) Color.parseColor("#064E3B") else Color.parseColor("#0F172A")
-            val rimC = if (deployed) Color.parseColor("#AA34D399") else Color.parseColor("#66FFAB00")
+            val rimC = if (deployed) Color.parseColor("#AA34D399") else Color.parseColor("#66FFD600")
             drawGlassShape(canvas, itemRect, splitH / 2f, topC, botC, rimC)
-            textPaint.color = if (deployed) Color.WHITE else Color.parseColor("#FFAB00")
+            textPaint.color = if (deployed) Color.WHITE else Color.parseColor("#FFD600")
             textPaint.textSize = dp(16f)
             canvas.drawText(
-                if (deployed) "✓ $slot2Title" else "⚡ Launch $slot2Title",
+                if (deployed) "▶ Play $slot1Title" else "⚡ Launch $slot1Title",
                 cx, itemRect.centerY() + dp(6f), textPaint
             )
         } else {
@@ -223,16 +215,14 @@ class LiquidEngineView @JvmOverloads constructor(
             canvas.drawText("Confirm", splitRightRect.centerX(), splitRightRect.centerY() + dp(5f), textPaint)
         }
 
-        // ==========================================
-        // 4. LIVE DOWNLOAD (Droplet Condensation Ring)
-        // ==========================================
+        // 4. LIVE DOWNLOAD
         val dlTop = h * 0.73f
         val dlH = dp(62f)
         canvas.drawText(
             when {
-                isSaved -> "Package cached"
-                isDownloading -> "Downloading assets..."
-                else -> "Tap to download slot pack"
+                isSaved -> "Slot One assets cached"
+                isDownloading -> "Downloading Slot One assets..."
+                else -> "Tap to cache Slot One pack"
             },
             cx, dlTop - dp(10f), subTextPaint
         )
@@ -307,7 +297,6 @@ class LiquidEngineView @JvmOverloads constructor(
 
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                // 1. Liquid Tabs Start Drag
                 if (y in (h * 0.02f)..(h * 0.04f + dp(62f))) {
                     tabAnimator?.cancel()
                     isDraggingTab = true
@@ -318,16 +307,9 @@ class LiquidEngineView @JvmOverloads constructor(
                     return true
                 }
 
-                // 2. OTP Fusion Touch
                 if (y in (h * 0.23f)..(h * 0.25f + dp(72f))) {
                     if (fusionProgress > 0.85f) {
-                        onSlotSelected?.invoke(activeSlot)
-                        activeSlot = if (activeSlot == 1) 2 else 1
-                        ValueAnimator.ofFloat(1f, 0f).apply {
-                            duration = 350L
-                            addUpdateListener { fusionProgress = it.animatedValue as Float; invalidate() }
-                            start()
-                        }
+                        onSlotSelected?.invoke(1)
                     } else {
                         ValueAnimator.ofFloat(fusionProgress, 1f).apply {
                             duration = 450L
@@ -339,12 +321,9 @@ class LiquidEngineView @JvmOverloads constructor(
                     return true
                 }
 
-                // 3. Split Confirm Touch
                 if (y in (h * 0.47f)..(h * 0.49f + dp(68f))) {
                     if (deployed) {
-                        deployed = false
-                        splitProgress = 0f
-                        invalidate()
+                        onSlotSelected?.invoke(1)
                     } else if (splitProgress < 0.5f) {
                         ValueAnimator.ofFloat(0f, 1f).apply {
                             duration = 380L
@@ -361,14 +340,13 @@ class LiquidEngineView @JvmOverloads constructor(
                             }
                         } else {
                             deployed = true
-                            onSlotSelected?.invoke(2)
+                            onSlotSelected?.invoke(1)
                             invalidate()
                         }
                     }
                     return true
                 }
 
-                // 4. Live Download Touch
                 if (y in (h * 0.71f)..(h * 0.73f + dp(70f))) {
                     if (isSaved) {
                         isSaved = false
@@ -410,6 +388,7 @@ class LiquidEngineView @JvmOverloads constructor(
                     tabStretch = 0f
                     val targetIdx = ((tabBlobX - pad) / tabW).toInt().coerceIn(0, tabs.lastIndex)
                     animateTabTo(targetIdx)
+                    if (targetIdx == 3) onSlotSelected?.invoke(1)
                     return true
                 }
             }
