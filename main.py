@@ -89,6 +89,25 @@ def get_config():
 def home():
     return redirect(url_for("admin_login"))
 
+
+@app.route("/api/user/<uid>", methods=["GET"])
+def api_user_sync(uid):
+    if not db_ready:
+        return jsonify({"success": False}), 500
+    u = db.reference(f"users/{uid}").get()
+    if not u:
+        return jsonify({"success": False, "deleted": True}), 404
+    return jsonify({
+        "success": True,
+        "user": {
+            "uid": uid,
+            "name": u.get("name", "User"),
+            "balance": u.get("balance", 0),
+            "blocked": u.get("blocked", False)
+        },
+        "config": get_config()
+    })
+
 @app.route("/api/config", methods=["GET"])
 def api_config():
     return jsonify({"success": True, "config": get_config()})
