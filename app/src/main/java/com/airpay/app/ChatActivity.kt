@@ -2,6 +2,7 @@ package com.airpay.app
 
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -36,7 +37,7 @@ class ChatActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0E14"))
+            setBackgroundColor(Color.parseColor("#F1F5F9"))
             fitsSystemWindows = true
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -44,29 +45,40 @@ class ChatActivity : AppCompatActivity() {
             )
         }
 
-        // Top Header
+        // Clean White Header
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#161D2B"))
-            setPadding(36, 36, 36, 36)
+            setBackgroundColor(Color.WHITE)
+            elevation = 6f
+            setPadding(32, 32, 32, 32)
         }
         val btnBack = TextView(this).apply {
-            text = "← Back"
-            setTextColor(Color.parseColor("#00E5FF"))
-            textSize = 15f
+            text = "←"
+            setTextColor(Color.parseColor("#0F172A"))
+            textSize = 20f
             setTypeface(null, Typeface.BOLD)
-            setPadding(0, 0, 32, 0)
+            setPadding(4, 0, 28, 0)
             setOnClickListener { finish() }
         }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
         val tvTitle = TextView(this).apply {
-            text = "🤖 Live Customer Care"
-            setTextColor(Color.WHITE)
-            textSize = 18f
+            text = "Help & Support"
+            setTextColor(Color.parseColor("#0F172A"))
+            textSize = 17f
             setTypeface(null, Typeface.BOLD)
         }
+        val tvSub = TextView(this).apply {
+            text = "Support team • Online"
+            setTextColor(Color.parseColor("#16A34A"))
+            textSize = 12f
+        }
+        titleCol.addView(tvTitle)
+        titleCol.addView(tvSub)
         header.addView(btnBack)
-        header.addView(tvTitle)
+        header.addView(titleCol)
         root.addView(header)
 
         // Messages ScrollView
@@ -82,31 +94,42 @@ class ChatActivity : AppCompatActivity() {
         chatScroll.addView(chatContainer)
         root.addView(chatScroll)
 
-        // Bottom Input Bar
+        // Bottom White Input Bar
         val inputBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#161D2B"))
-            setPadding(24, 20, 24, 24)
+            setBackgroundColor(Color.WHITE)
+            elevation = 8f
+            setPadding(24, 18, 24, 20)
+        }
+        val inputBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#F1F5F9"))
+            cornerRadius = 48f
         }
         etMessage = EditText(this).apply {
-            hint = "Type your message..."
-            setHintTextColor(Color.parseColor("#64748B"))
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(32, 26, 32, 26)
+            hint = "Write a message..."
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#0F172A"))
+            background = inputBg
+            setPadding(36, 22, 36, 22)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val btnSend = Button(this).apply {
-            text = "SEND"
-            setTextColor(Color.parseColor("#0B0E14"))
-            setBackgroundColor(Color.parseColor("#FFD600"))
+        val sendBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#2563EB"))
+            cornerRadius = 48f
+        }
+        val btnSend = TextView(this).apply {
+            text = "Send"
+            setTextColor(Color.WHITE)
+            background = sendBg
+            textSize = 14f
             setTypeface(null, Typeface.BOLD)
+            setPadding(40, 22, 40, 22)
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            lp.marginStart = 18
+            lp.marginStart = 16
             layoutParams = lp
             setOnClickListener { sendMessage() }
         }
@@ -116,13 +139,13 @@ class ChatActivity : AppCompatActivity() {
 
         setContentView(root)
 
-        // Load cached chat from User's Phone Storage immediately
+        // Load permanently saved messages from User Phone Storage
         loadLocalChat()
 
         pollRunnable = object : Runnable {
             override fun run() {
                 pollServerMessages()
-                pollHandler.postDelayed(this, 300L) // 300ms fast refresh
+                pollHandler.postDelayed(this, 300L)
             }
         }
     }
@@ -137,12 +160,10 @@ class ChatActivity : AppCompatActivity() {
         pollHandler.removeCallbacks(pollRunnable)
     }
 
-    private fun loadLocalChat() {
+    private fun getLocalArray(): JSONArray {
         val chatPrefs = getSharedPreferences("airpay_chat_storage", MODE_PRIVATE)
         val raw = chatPrefs.getString("chat_$userUid", "[]") ?: "[]"
-        try {
-            renderMessages(JSONArray(raw))
-        } catch (_: Exception) {}
+        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
     }
 
     private fun saveLocalChat(arr: JSONArray) {
@@ -150,6 +171,10 @@ class ChatActivity : AppCompatActivity() {
             .edit()
             .putString("chat_$userUid", arr.toString())
             .apply()
+    }
+
+    private fun loadLocalChat() {
+        renderMessages(getLocalArray())
     }
 
     private fun renderMessages(arr: JSONArray) {
@@ -160,11 +185,11 @@ class ChatActivity : AppCompatActivity() {
         chatContainer.removeAllViews()
         if (arr.length() == 0) {
             val emptyTv = TextView(this).apply {
-                text = "Hello! How can we help you today?"
-                setTextColor(Color.parseColor("#94A3B8"))
-                textSize = 14f
+                text = "Send a message to start chatting with support."
+                setTextColor(Color.parseColor("#64748B"))
+                textSize = 13.5f
                 gravity = Gravity.CENTER
-                setPadding(20, 80, 20, 20)
+                setPadding(24, 90, 24, 24)
             }
             chatContainer.addView(emptyTv)
             return
@@ -183,23 +208,27 @@ class ChatActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                lp.bottomMargin = 18
+                lp.bottomMargin = 16
                 layoutParams = lp
+            }
+
+            val bubbleBg = GradientDrawable().apply {
+                cornerRadius = 34f
+                if (isUser) {
+                    setColor(Color.parseColor("#2563EB"))
+                } else {
+                    setColor(Color.WHITE)
+                    setStroke(2, Color.parseColor("#E2E8F0"))
+                }
             }
 
             val bubble = TextView(this).apply {
                 this.text = text
-                textSize = 15f
-                setPadding(32, 22, 32, 22)
+                textSize = 14.5f
+                background = bubbleBg
+                setPadding(32, 20, 32, 20)
                 maxWidth = (resources.displayMetrics.widthPixels * 0.76).toInt()
-                if (isUser) {
-                    setBackgroundColor(Color.parseColor("#FFD600"))
-                    setTextColor(Color.parseColor("#0B0E14"))
-                    setTypeface(null, Typeface.BOLD)
-                } else {
-                    setBackgroundColor(Color.parseColor("#1E293B"))
-                    setTextColor(Color.WHITE)
-                }
+                setTextColor(if (isUser) Color.WHITE else Color.parseColor("#0F172A"))
             }
             row.addView(bubble)
             chatContainer.addView(row)
@@ -213,19 +242,15 @@ class ChatActivity : AppCompatActivity() {
         if (msg.isEmpty() || userUid.isEmpty()) return
         etMessage.setText("")
 
-        // Optimistically append to local phone storage
-        val chatPrefs = getSharedPreferences("airpay_chat_storage", MODE_PRIVATE)
-        val arr = try {
-            JSONArray(chatPrefs.getString("chat_$userUid", "[]") ?: "[]")
-        } catch (_: Exception) { JSONArray() }
-
-        arr.put(JSONObject().apply {
+        val localArr = getLocalArray()
+        localArr.put(JSONObject().apply {
+            put("id", "local_${System.currentTimeMillis()}")
             put("sender", "user")
             put("text", msg)
             put("ts", System.currentTimeMillis())
         })
-        saveLocalChat(arr)
-        renderMessages(arr)
+        saveLocalChat(localArr)
+        renderMessages(localArr)
 
         thread {
             try {
@@ -263,8 +288,27 @@ class ChatActivity : AppCompatActivity() {
                 if (json.optBoolean("success", false)) {
                     val serverMsgs = json.optJSONArray("messages") ?: JSONArray()
                     if (serverMsgs.length() > 0) {
-                        saveLocalChat(serverMsgs)
-                        runOnUiThread { renderMessages(serverMsgs) }
+                        val localArr = getLocalArray()
+                        val seenIds = HashSet<String>()
+                        for (j in 0 until localArr.length()) {
+                            val id = localArr.getJSONObject(j).optString("id", "")
+                            if (id.isNotEmpty()) seenIds.add(id)
+                        }
+                        var added = false
+                        for (i in 0 until serverMsgs.length()) {
+                            val sm = serverMsgs.getJSONObject(i)
+                            val sid = sm.optString("id", "")
+                            // Only append admin replies or unseen server messages to permanent local phone storage
+                            if (sm.optString("sender") == "admin" && (sid.isEmpty() || !seenIds.contains(sid))) {
+                                localArr.put(sm)
+                                if (sid.isNotEmpty()) seenIds.add(sid)
+                                added = true
+                            }
+                        }
+                        if (added) {
+                            saveLocalChat(localArr)
+                            runOnUiThread { renderMessages(localArr) }
+                        }
                     }
                 }
             } catch (_: Exception) {

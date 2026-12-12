@@ -15,7 +15,7 @@
 ## 3. Android App Structure (`com.airpay.app`)
 - `SplashActivity.kt` -> 4.5s timer, 9:16 `splash_bg.png`, thick yellow progress bar, routes to `LoginActivity`
 - `LoginActivity.kt` -> Login & Registration (`Account not found` on wrong password/user, `"Your account has been suspended"` alert on banned users)
-- `MainActivity.kt` + `LiquidEngineView.kt` -> Robot Help & Mail button above Slot One with **300ms fast polling** for red indicator + unread SMS count
-- `ChatActivity.kt` -> 300ms fast live Customer Care chat storing full chat history locally on the user's phone (`airpay_chat_storage`)
+- `MainActivity.kt` + `LiquidEngineView.kt` -> Natural White Material UI (`#F8FAFC`) with clean `Help & Support` card (unread red badge) + `Slot One` card (`300ms` fast polling)
+- `ChatActivity.kt` -> Clean White rounded-bubble chat screen; server deletes delivered messages upon user read (`mark_read=1`), while full chat history stays permanently saved in user phone local storage (`airpay_chat_storage`)
 - `WebGameActivity.kt` + `assets/slot1.html` + `assets/crash.mp3` -> Spribe Aviator UI with `crash.mp3` audio, 2 stacked `Bet | Auto` cards, Auto Bet & Auto Cash Out, and 400+ realistic Indian player handles joining in irregular bursts
 - CI/CD: `.github/workflows/build.yml` (Google Maven mirror + Gradle cache)

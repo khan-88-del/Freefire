@@ -12,15 +12,46 @@ class LiquidEngineView @JvmOverloads constructor(
 
     var onSlotSelected: ((Int) -> Unit)? = null
     var onHelpClicked: (() -> Unit)? = null
-    var slot1Title: String = "Grow Fly Aviator"
+    var slot1Title: String = "airpay slot 1"
     var unreadSmsCount: Int = 0
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * density
 
-    private val glassFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f) }
-    private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.parseColor("#EF4444") }
+    private val cardFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.WHITE
+        setShadowLayer(dp(10f), 0f, dp(4f), Color.parseColor("#140F172A"))
+    }
+    private val cardStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1f)
+        color = Color.parseColor("#E2E8F0")
+    }
+    private val helpIconCircle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#EFF6FF")
+    }
+    private val helpIconText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#2563EB")
+        textAlign = Paint.Align.CENTER
+        textSize = dp(18f)
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val playCirclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#16A34A")
+    }
+    private val playIconText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        textSize = dp(16f)
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#DC2626")
+    }
     private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
@@ -28,85 +59,97 @@ class LiquidEngineView @JvmOverloads constructor(
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     private val helpTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
+        color = Color.parseColor("#0F172A")
+        textAlign = Paint.Align.LEFT
         textSize = dp(15.5f)
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
-    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = dp(20f)
+    private val helpSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#64748B")
+        textAlign = Paint.Align.LEFT
+        textSize = dp(12f)
+    }
+    private val slotTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#0F172A")
+        textAlign = Paint.Align.LEFT
+        textSize = dp(18f)
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
-    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val slotSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#64748B")
+        textAlign = Paint.Align.LEFT
+        textSize = dp(12.5f)
+    }
+    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#94A3B8")
-        textAlign = Paint.Align.CENTER
-        textSize = dp(13f)
+        textAlign = Paint.Align.RIGHT
+        textSize = dp(18f)
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
 
     private val helpRect = RectF()
     private val slotRect = RectF()
 
+    init {
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
-        val h = height.toFloat()
-        val pad = dp(24f)
+        val pad = dp(20f)
 
-        val helpH = dp(62f)
-        val slotH = dp(115f)
-        val gap = dp(18f)
-        val totalBlockH = helpH + gap + slotH
-        val startTop = (h - totalBlockH) / 2f
+        // 1. Clean White Help & Support Tile (Top)
+        val helpTop = dp(24f)
+        val helpH = dp(72f)
+        helpRect.set(pad, helpTop, w - pad, helpTop + helpH)
 
-        // 1. Robot Help & Mail Button (Above Slot One)
-        helpRect.set(pad, startTop, w - pad, startTop + helpH)
-        glassFill.shader = LinearGradient(
-            helpRect.left, helpRect.top, helpRect.left, helpRect.bottom,
-            Color.parseColor(if (unreadSmsCount > 0) "#31151B" else "#1B2436"),
-            Color.parseColor("#0F172A"),
-            Shader.TileMode.CLAMP
+        canvas.drawRoundRect(helpRect, dp(16f), dp(16f), cardFill)
+        cardStroke.color = if (unreadSmsCount > 0) Color.parseColor("#FCA5A5") else Color.parseColor("#E2E8F0")
+        canvas.drawRoundRect(helpRect, dp(16f), dp(16f), cardStroke)
+
+        val iconR = dp(21f)
+        val iconCx = helpRect.left + dp(34f)
+        val iconCy = helpRect.centerY()
+        canvas.drawCircle(iconCx, iconCy, iconR, helpIconCircle)
+        canvas.drawText("?", iconCx, iconCy + dp(6.5f), helpIconText)
+
+        val textStartX = iconCx + iconR + dp(14f)
+        canvas.drawText("Help & Support", textStartX, helpRect.centerY() - dp(4f), helpTitlePaint)
+        canvas.drawText(
+            if (unreadSmsCount > 0) "New message from support" else "Chat with support team",
+            textStartX, helpRect.centerY() + dp(15f), helpSubPaint
         )
-        canvas.drawRoundRect(helpRect, dp(18f), dp(18f), glassFill)
 
-        rimPaint.shader = LinearGradient(
-            helpRect.left, helpRect.top, helpRect.right, helpRect.bottom,
-            Color.parseColor(if (unreadSmsCount > 0) "#EF4444" else "#00E5FF"),
-            Color.parseColor("#33FFFFFF"),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(helpRect, dp(18f), dp(18f), rimPaint)
-
-        canvas.drawText("🤖  Customer Care • Mail Box", w / 2f, helpRect.centerY() + dp(5f), helpTitlePaint)
-
-        // Red Indicator + Unread SMS Count when message arrives
         if (unreadSmsCount > 0) {
-            val dotR = dp(13f)
+            val dotR = dp(12f)
             val dotCx = helpRect.right - dp(24f)
             val dotCy = helpRect.centerY()
             canvas.drawCircle(dotCx, dotCy, dotR, badgeFill)
             canvas.drawText("$unreadSmsCount", dotCx, dotCy + dp(4f), badgeText)
+        } else {
+            canvas.drawText("›", helpRect.right - dp(20f), helpRect.centerY() + dp(6f), arrowPaint)
         }
 
-        // 2. Slot One Card
-        val slotTop = helpRect.bottom + gap
+        // 2. Clean White Slot One Tile
+        val slotTop = helpRect.bottom + dp(16f)
+        val slotH = dp(96f)
         slotRect.set(pad, slotTop, w - pad, slotTop + slotH)
 
-        glassFill.shader = LinearGradient(
-            slotRect.left, slotRect.top, slotRect.left, slotRect.bottom,
-            Color.parseColor("#1E293B"), Color.parseColor("#0F172A"), Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(slotRect, dp(24f), dp(24f), glassFill)
+        canvas.drawRoundRect(slotRect, dp(18f), dp(18f), cardFill)
+        cardStroke.color = Color.parseColor("#E2E8F0")
+        canvas.drawRoundRect(slotRect, dp(18f), dp(18f), cardStroke)
 
-        rimPaint.shader = LinearGradient(
-            slotRect.left, slotRect.top, slotRect.right, slotRect.bottom,
-            Color.parseColor("#FFD600"), Color.parseColor("#3300E5FF"), Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(slotRect, dp(24f), dp(24f), rimPaint)
+        val pR = dp(24f)
+        val pCx = slotRect.left + dp(36f)
+        val pCy = slotRect.centerY()
+        canvas.drawCircle(pCx, pCy, pR, playCirclePaint)
+        canvas.drawText("▶", pCx + dp(1.5f), pCy + dp(5.5f), playIconText)
 
-        canvas.drawText("▶  $slot1Title", w / 2f, slotRect.centerY() - dp(4f), titlePaint)
-        canvas.drawText("Tap to open Slot One", w / 2f, slotRect.centerY() + dp(22f), subPaint)
+        val sTextX = pCx + pR + dp(16f)
+        canvas.drawText(slot1Title, sTextX, slotRect.centerY() - dp(4f), slotTitlePaint)
+        canvas.drawText("Tap to play Slot One", sTextX, slotRect.centerY() + dp(17f), slotSubPaint)
+        canvas.drawText("›", slotRect.right - dp(20f), slotRect.centerY() + dp(6f), arrowPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

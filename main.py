@@ -370,8 +370,10 @@ def api_support_poll(uid):
     msgs.sort(key=lambda x: x["ts"])
 
     unread_user = int(t.get("unread_user", 0))
-    if mark_read and unread_user > 0:
-        thread_ref.update({"unread_user": 0})
+    if mark_read and len(msgs) > 0:
+        # Once delivered to user phone storage, clear messages from server/admin side
+        thread_ref.child("messages").delete()
+        thread_ref.update({"unread_user": 0, "unread_admin": 0})
         unread_user = 0
 
     return jsonify({
