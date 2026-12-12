@@ -1,5 +1,6 @@
 package com.airpay.app
 
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -11,12 +12,15 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -25,20 +29,25 @@ import kotlin.concurrent.thread
 class AddCoinsActivity : AppCompatActivity() {
 
     private val BASE_URL = "https://grow-fly.onrender.com"
+    private val PICK_SS_REQ = 202
     private var userUid = ""
 
     private lateinit var packagesScroll: ScrollView
     private lateinit var processingBox: LinearLayout
-    private lateinit var qrBox: LinearLayout
+    private lateinit var qrScroll: ScrollView
 
     private lateinit var tvQrAmount: TextView
     private lateinit var tvQrCoins: TextView
-    private lateinit var tvQrReqId: TextView
     private lateinit var ivQrCode: ImageView
     private lateinit var qrProgress: ProgressBar
+    private lateinit var etUtr: EditText
+    private lateinit var ivSelectedSs: ImageView
+    private lateinit var tvPickSsLabel: TextView
+    private lateinit var btnSubmitProof: TextView
 
     private var currentUpiUri = ""
     private var currentReqId = ""
+    private var selectedScreenshotB64 = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,7 +57,7 @@ class AddCoinsActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F8FAFC"))
+            setBackgroundColor(Color.parseColor("#0B0F1A"))
             fitsSystemWindows = true
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -56,17 +65,16 @@ class AddCoinsActivity : AppCompatActivity() {
             )
         }
 
-        // Top White Header
+        // Top Dark Header
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
-            elevation = 4f
-            setPadding(32, 32, 32, 32)
+            setBackgroundColor(Color.parseColor("#0E1320"))
+            setPadding(32, 30, 32, 30)
         }
         val btnBack = TextView(this).apply {
             text = "←"
-            setTextColor(Color.parseColor("#0F172A"))
+            setTextColor(Color.WHITE)
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setPadding(4, 0, 26, 0)
@@ -74,14 +82,14 @@ class AddCoinsActivity : AppCompatActivity() {
         }
         val tvHeaderTitle = TextView(this).apply {
             text = "Add Coins"
-            setTextColor(Color.parseColor("#0F172A"))
+            setTextColor(Color.WHITE)
             textSize = 18f
             setTypeface(null, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val btnOpenWallet = TextView(this).apply {
             text = "Wallet ›"
-            setTextColor(Color.parseColor("#2563EB"))
+            setTextColor(Color.parseColor("#38BDF8"))
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setOnClickListener {
@@ -93,40 +101,32 @@ class AddCoinsActivity : AppCompatActivity() {
         header.addView(btnOpenWallet)
         root.addView(header)
 
-        // ================= VIEW 1: COIN PACKAGES LIST =================
+        // ================= VIEW 1: COIN PACKAGES LIST (MATCHING 337265.JPG DARK STYLE) =================
         packagesScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         val pkgContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 28, 32, 32)
+            setPadding(28, 24, 28, 32)
         }
-
-        val infoNote = TextView(this).apply {
-            text = "Select a coin package below. Coins are credited within 24 hours after payment verification."
-            setTextColor(Color.parseColor("#475569"))
-            textSize = 13f
-            setPadding(0, 0, 0, 24)
-        }
-        pkgContainer.addView(infoNote)
 
         val packages = listOf(100, 200, 500, 1000, 10000)
         for (amt in packages) {
             val cardBg = GradientDrawable().apply {
-                setColor(Color.WHITE)
+                setColor(Color.parseColor("#161E31"))
                 cornerRadius = 14f
-                setStroke(2, Color.parseColor("#E2E8F0"))
+                setStroke(2, Color.parseColor("#2A3752"))
             }
             val rowCard = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = cardBg
-                setPadding(32, 28, 28, 28)
+                setPadding(30, 26, 26, 26)
                 val lp = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                lp.bottomMargin = 22
+                lp.bottomMargin = 18
                 layoutParams = lp
             }
 
@@ -135,22 +135,24 @@ class AddCoinsActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
             val tvCoins = TextView(this).apply {
-                text = "$amt Coins"
-                setTextColor(Color.parseColor("#0F172A"))
+                text = "● $amt Coins"
+                setTextColor(Color.parseColor("#FACC15"))
                 textSize = 18f
                 setTypeface(null, Typeface.BOLD)
             }
             val tvPrice = TextView(this).apply {
-                text = "Price: ₹$amt"
-                setTextColor(Color.parseColor("#64748B"))
-                textSize = 13.5f
+                text = "₹$amt"
+                setTextColor(Color.parseColor("#94A3B8"))
+                textSize = 14f
                 setPadding(0, 4, 0, 0)
             }
             leftCol.addView(tvCoins)
             leftCol.addView(tvPrice)
 
-            val buyBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#2563EB"))
+            val buyBg = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#9333EA"))
+            ).apply {
                 cornerRadius = 12f
             }
             val btnBuy = TextView(this).apply {
@@ -175,149 +177,204 @@ class AddCoinsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#0B0F1A"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             setPadding(40, 40, 40, 40)
         }
         val spinner = ProgressBar(this).apply {
-            val lp = LinearLayout.LayoutParams(120, 120)
-            lp.bottomMargin = 28
+            val lp = LinearLayout.LayoutParams(110, 110)
+            lp.bottomMargin = 24
             layoutParams = lp
         }
         val tvProcTitle = TextView(this).apply {
             text = "Payment Processing..."
-            setTextColor(Color.parseColor("#0F172A"))
+            setTextColor(Color.WHITE)
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
         }
-        val tvProcSub = TextView(this).apply {
-            text = "Generating unique fixed-amount QR code, please wait 7 seconds..."
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 13.5f
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 0)
-        }
         processingBox.addView(spinner)
         processingBox.addView(tvProcTitle)
-        processingBox.addView(tvProcSub)
         root.addView(processingBox)
 
-        // ================= VIEW 3: FIXED-RATE QR CODE PAGE (NO UPI ID DISPLAYED, NO GOOGLE PAY) =================
-        val qrScroll = ScrollView(this).apply {
+        // ================= VIEW 3: CLEAN QR + UTR INPUT + MANDATORY SCREENSHOT UPLOAD =================
+        qrScroll = ScrollView(this).apply {
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        qrBox = LinearLayout(this).apply {
+        val qrBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            visibility = View.GONE
-            setPadding(32, 24, 32, 36)
+            setPadding(26, 20, 26, 36)
         }
 
         val qrCardBg = GradientDrawable().apply {
-            setColor(Color.WHITE)
+            setColor(Color.parseColor("#161E31"))
             cornerRadius = 16f
-            setStroke(2, Color.parseColor("#CBD5E1"))
+            setStroke(2, Color.parseColor("#2A3752"))
         }
         val qrCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = qrCardBg
-            setPadding(32, 32, 32, 32)
+            setPadding(28, 28, 28, 28)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
 
-        tvQrReqId = TextView(this).apply {
-            text = "Request ID: -"
-            setTextColor(Color.parseColor("#2563EB"))
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-        }
         tvQrAmount = TextView(this).apply {
-            text = "Pay Exact: ₹0.00"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 26f
+            text = "₹0.00"
+            setTextColor(Color.parseColor("#FACC15"))
+            textSize = 28f
             setTypeface(null, Typeface.BOLD)
-            setPadding(0, 10, 0, 4)
         }
         tvQrCoins = TextView(this).apply {
-            text = "You will receive: 0 Coins"
-            setTextColor(Color.parseColor("#16A34A"))
+            text = "0 Coins"
+            setTextColor(Color.parseColor("#34D399"))
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
-            setPadding(0, 0, 0, 20)
+            setPadding(0, 2, 0, 18)
         }
 
-        qrProgress = ProgressBar(this)
+        // Crisp White QR Frame so scanner reads cleanly on any phone
+        val whiteQrWrapBg = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = 14f
+        }
+        val whiteQrWrap = FrameLayout(this).apply {
+            background = whiteQrWrapBg
+            setPadding(22, 22, 22, 22)
+            layoutParams = LinearLayout.LayoutParams(520, 520)
+        }
+        qrProgress = ProgressBar(this).apply {
+            layoutParams = FrameLayout.LayoutParams(90, 90, Gravity.CENTER)
+        }
         ivQrCode = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(540, 540)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
-
-        val tvPayRule = TextView(this).apply {
-            text = "Pay exact paise amount shown above.\nSupported: PhonePe, Paytm, BHIM & all UPI apps.\n(Google Pay is NOT supported)"
-            setTextColor(Color.parseColor("#DC2626"))
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(12, 20, 12, 20)
-        }
+        whiteQrWrap.addView(ivQrCode)
+        whiteQrWrap.addView(qrProgress)
 
         val openUpiBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#0F172A"))
+            setColor(Color.parseColor("#1E293B"))
             cornerRadius = 12f
+            setStroke(2, Color.parseColor("#38BDF8"))
         }
         val btnOpenUpiApp = TextView(this).apply {
-            text = "Pay via UPI App (Exclude Google Pay)"
-            setTextColor(Color.WHITE)
+            text = "Pay via UPI App (No Google Pay)"
+            setTextColor(Color.parseColor("#38BDF8"))
             background = openUpiBg
-            textSize = 14.5f
+            textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(24, 24, 24, 24)
-            layoutParams = LinearLayout.LayoutParams(
+            setPadding(20, 20, 20, 20)
+            val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            lp.topMargin = 18
+            lp.bottomMargin = 18
+            layoutParams = lp
             setOnClickListener { launchNonGpayUpiChooser() }
         }
 
-        val doneBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#16A34A"))
+        // UTR Number Input Box
+        val utrInputBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#0B0F1A"))
             cornerRadius = 12f
+            setStroke(2, Color.parseColor("#334155"))
         }
-        val btnSubmitted = TextView(this).apply {
-            text = "I Have Paid • View in Wallet"
+        etUtr = EditText(this).apply {
+            hint = "Enter 12-Digit UTR Number"
+            setHintTextColor(Color.parseColor("#64748B"))
             setTextColor(Color.WHITE)
-            background = doneBg
-            textSize = 14.5f
-            setTypeface(null, Typeface.BOLD)
+            background = utrInputBg
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setPadding(30, 24, 30, 24)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = 14
+            layoutParams = lp
+        }
+
+        // Mandatory Screenshot Upload Box
+        val uploadBoxBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#0B0F1A"))
+            cornerRadius = 12f
+            setStroke(2, Color.parseColor("#38BDF8"))
+        }
+        val uploadBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            background = uploadBoxBg
             setPadding(24, 24, 24, 24)
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            lp.topMargin = 16
+            lp.bottomMargin = 16
             layoutParams = lp
             setOnClickListener {
-                Toast.makeText(this@AddCoinsActivity, "Request $currentReqId saved. Approval within 24 hours.", Toast.LENGTH_LONG).show()
-                startActivity(Intent(this@AddCoinsActivity, WalletHistoryActivity::class.java))
-                finish()
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
+                startActivityForResult(Intent.createChooser(intent, "Upload Payment Screenshot"), PICK_SS_REQ)
             }
         }
+        tvPickSsLabel = TextView(this).apply {
+            text = "📷 Upload Payment Screenshot (Required)"
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+        ivSelectedSs = ImageView(this).apply {
+            visibility = View.GONE
+            adjustViewBounds = true
+            maxHeight = 320
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = 12
+            layoutParams = lp
+        }
+        uploadBox.addView(tvPickSsLabel)
+        uploadBox.addView(ivSelectedSs)
 
-        qrCard.addView(tvQrReqId)
+        // Submit UTR + Screenshot Button
+        val submitBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#16A34A"))
+            cornerRadius = 12f
+        }
+        btnSubmitProof = TextView(this).apply {
+            text = "Submit Payment"
+            setTextColor(Color.WHITE)
+            background = submitBg
+            textSize = 15.5f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(24, 24, 24, 24)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { submitPaymentProof() }
+        }
+
         qrCard.addView(tvQrAmount)
         qrCard.addView(tvQrCoins)
-        qrCard.addView(qrProgress)
-        qrCard.addView(ivQrCode)
-        qrCard.addView(tvPayRule)
+        qrCard.addView(whiteQrWrap)
         qrCard.addView(btnOpenUpiApp)
-        qrCard.addView(btnSubmitted)
+        qrCard.addView(etUtr)
+        qrCard.addView(uploadBox)
+        qrCard.addView(btnSubmitProof)
 
         qrBox.addView(qrCard)
         qrScroll.addView(qrBox)
@@ -326,14 +383,53 @@ class AddCoinsActivity : AppCompatActivity() {
         setContentView(root)
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_SS_REQ && resultCode == Activity.RESULT_OK && data?.data != null) {
+            val uri: Uri = data.data!!
+            try {
+                val inputStream = contentResolver.openInputStream(uri)
+                val orig = BitmapFactory.decodeStream(inputStream)
+                inputStream?.close()
+                if (orig != null) {
+                    val maxW = 720
+                    val scale = if (orig.width > maxW) maxW.toFloat() / orig.width else 1f
+                    val scaled = Bitmap.createScaledBitmap(
+                        orig,
+                        (orig.width * scale).toInt(),
+                        (orig.height * scale).toInt(),
+                        true
+                    )
+                    val baos = ByteArrayOutputStream()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 75, baos)
+                    selectedScreenshotB64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+
+                    ivSelectedSs.setImageBitmap(scaled)
+                    ivSelectedSs.visibility = View.VISIBLE
+                    tvPickSsLabel.text = "✓ Screenshot Selected (Tap to Change)"
+                    tvPickSsLabel.setTextColor(Color.parseColor("#34D399"))
+                }
+            } catch (_: Exception) {
+                Toast.makeText(this, "Failed to load screenshot", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun startPaymentFlow(packageAmount: Int) {
         if (userUid.isEmpty()) {
             Toast.makeText(this, "Please login again", Toast.LENGTH_SHORT).show()
             return
         }
 
+        selectedScreenshotB64 = ""
+        etUtr.setText("")
+        ivSelectedSs.visibility = View.GONE
+        tvPickSsLabel.text = "📷 Upload Payment Screenshot (Required)"
+        tvPickSsLabel.setTextColor(Color.parseColor("#38BDF8"))
+
         packagesScroll.visibility = View.GONE
-        qrBox.visibility = View.GONE
+        qrScroll.visibility = View.GONE
         processingBox.visibility = View.VISIBLE
 
         val startTime = System.currentTimeMillis()
@@ -368,17 +464,16 @@ class AddCoinsActivity : AppCompatActivity() {
                         currentUpiUri = json.optString("upi_uri", "")
 
                         processingBox.visibility = View.GONE
-                        qrBox.visibility = View.VISIBLE
+                        qrScroll.visibility = View.VISIBLE
 
-                        tvQrReqId.text = "Request ID: $currentReqId"
-                        tvQrAmount.text = "Pay Exact: ₹$exactAmt"
-                        tvQrCoins.text = "Package: $coins Coins (Approve in 24hr)"
+                        tvQrAmount.text = "₹$exactAmt"
+                        tvQrCoins.text = "$coins Coins"
 
                         loadQrBitmap(currentUpiUri)
                     } else {
                         processingBox.visibility = View.GONE
                         packagesScroll.visibility = View.VISIBLE
-                        Toast.makeText(this, json.optString("message", "Error creating payment"), Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, json.optString("message", "Error"), Toast.LENGTH_LONG).show()
                     }
                 }, waitMore)
 
@@ -392,13 +487,69 @@ class AddCoinsActivity : AppCompatActivity() {
         }
     }
 
+    private fun submitPaymentProof() {
+        val utrVal = etUtr.text.toString().trim()
+        if (utrVal.length < 10) {
+            Toast.makeText(this, "Please enter valid 12-digit UTR number", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (selectedScreenshotB64.isEmpty()) {
+            Toast.makeText(this, "Please upload payment screenshot", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        btnSubmitProof.isEnabled = false
+        btnSubmitProof.text = "Uploading Screenshot..."
+
+        thread {
+            try {
+                val conn = (URL("$BASE_URL/api/payment/submit-proof").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json")
+                    connectTimeout = 20000
+                    readTimeout = 20000
+                    doOutput = true
+                }
+                val payload = JSONObject().apply {
+                    put("request_id", currentReqId)
+                    put("utr", utrVal)
+                    put("screenshot", selectedScreenshotB64)
+                }
+                conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val respText = stream.bufferedReader().use { it.readText() }
+                val json = JSONObject(respText)
+
+                runOnUiThread {
+                    btnSubmitProof.isEnabled = true
+                    btnSubmitProof.text = "Submit Payment"
+                    if (json.optBoolean("success", false)) {
+                        Toast.makeText(this, "Submitted! Coins will be approved in 24hr.", Toast.LENGTH_LONG).show()
+                        startActivity(Intent(this, WalletHistoryActivity::class.java))
+                        finish()
+                    } else {
+                        Toast.makeText(this, json.optString("message", "Upload failed"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    btnSubmitProof.isEnabled = true
+                    btnSubmitProof.text = "Submit Payment"
+                    Toast.makeText(this, "Upload timeout, please retry", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     private fun loadQrBitmap(upiData: String) {
         qrProgress.visibility = View.VISIBLE
         ivQrCode.setImageBitmap(null)
         thread {
             try {
                 val encoded = URLEncoder.encode(upiData, "UTF-8")
-                val qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=450x450&data=$encoded"
+                val qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=480x480&margin=10&data=$encoded"
                 val stream = URL(qrUrl).openStream()
                 val bmp: Bitmap? = BitmapFactory.decodeStream(stream)
                 stream.close()
@@ -418,7 +569,6 @@ class AddCoinsActivity : AppCompatActivity() {
         val pm = packageManager
         val handlers = pm.queryIntentActivities(baseIntent, PackageManager.MATCH_DEFAULT_ONLY)
 
-        // Exclude Google Pay (com.google.android.apps.nbu.paisa.user)
         val nonGpayIntents = ArrayList<Intent>()
         for (ri in handlers) {
             val pkg = ri.activityInfo.packageName
@@ -431,11 +581,11 @@ class AddCoinsActivity : AppCompatActivity() {
         }
 
         if (nonGpayIntents.isEmpty()) {
-            Toast.makeText(this, "Scan QR using PhonePe, Paytm, or BHIM (No Google Pay)", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Scan QR using PhonePe, Paytm, or BHIM", Toast.LENGTH_LONG).show()
             return
         }
 
-        val chooser = Intent.createChooser(nonGpayIntents.removeAt(0), "Pay with UPI (Google Pay Excluded)")
+        val chooser = Intent.createChooser(nonGpayIntents.removeAt(0), "Pay with UPI")
         if (nonGpayIntents.isNotEmpty()) {
             chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, nonGpayIntents.toTypedArray())
         }

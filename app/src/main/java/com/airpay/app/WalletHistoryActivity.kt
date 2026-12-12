@@ -1,6 +1,7 @@
 package com.airpay.app
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -37,7 +38,7 @@ class WalletHistoryActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F8FAFC"))
+            setBackgroundColor(Color.parseColor("#0B0F1A"))
             fitsSystemWindows = true
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -45,17 +46,16 @@ class WalletHistoryActivity : AppCompatActivity() {
             )
         }
 
-        // Top White Header
+        // Top Dark Header
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
-            elevation = 4f
-            setPadding(32, 32, 32, 32)
+            setBackgroundColor(Color.parseColor("#0E1320"))
+            setPadding(32, 30, 32, 30)
         }
         val btnBack = TextView(this).apply {
             text = "←"
-            setTextColor(Color.parseColor("#0F172A"))
+            setTextColor(Color.WHITE)
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setPadding(4, 0, 26, 0)
@@ -63,14 +63,14 @@ class WalletHistoryActivity : AppCompatActivity() {
         }
         val tvTitle = TextView(this).apply {
             text = "Wallet & Requests"
-            setTextColor(Color.parseColor("#0F172A"))
+            setTextColor(Color.WHITE)
             textSize = 18f
             setTypeface(null, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val btnAdd = TextView(this).apply {
             text = "+ Add Coins"
-            setTextColor(Color.parseColor("#2563EB"))
+            setTextColor(Color.parseColor("#34D399"))
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setOnClickListener {
@@ -87,18 +87,21 @@ class WalletHistoryActivity : AppCompatActivity() {
         }
         val bodyCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 24, 28, 32)
+            setPadding(26, 22, 26, 32)
         }
 
-        // Balance Summary Card
-        val balCardBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#0F172A"))
-            cornerRadius = 14f
+        // Gradient Balance Summary Card
+        val balCardBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#1E293B"), Color.parseColor("#161E31"))
+        ).apply {
+            cornerRadius = 16f
+            setStroke(2, Color.parseColor("#38BDF8"))
         }
         val balCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = balCardBg
-            setPadding(32, 28, 32, 28)
+            setPadding(30, 26, 30, 26)
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -109,18 +112,18 @@ class WalletHistoryActivity : AppCompatActivity() {
         val lbl = TextView(this).apply {
             text = "AVAILABLE WALLET COINS"
             setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 11.5f
+            textSize = 11f
             setTypeface(null, Typeface.BOLD)
         }
         tvWalletBal = TextView(this).apply {
-            text = "$bal Coins"
-            setTextColor(Color.WHITE)
+            text = "● $bal Coins"
+            setTextColor(Color.parseColor("#FACC15"))
             textSize = 26f
             setTypeface(null, Typeface.BOLD)
-            setPadding(0, 6, 0, 6)
+            setPadding(0, 6, 0, 8)
         }
         val notice24 = TextView(this).apply {
-            text = "All pending coin deposit requests approve in 24hr."
+            text = "⏳ All pending requests approve in 24hr"
             setTextColor(Color.parseColor("#38BDF8"))
             textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
@@ -142,7 +145,7 @@ class WalletHistoryActivity : AppCompatActivity() {
         pollRunnable = object : Runnable {
             override fun run() {
                 fetchRequests()
-                pollHandler.postDelayed(this, 2000L)
+                pollHandler.postDelayed(this, 2500L)
             }
         }
     }
@@ -183,14 +186,14 @@ class WalletHistoryActivity : AppCompatActivity() {
 
     private fun renderRequests(arr: JSONArray) {
         val prefs = getSharedPreferences("airpay_prefs", MODE_PRIVATE)
-        tvWalletBal.text = "${prefs.getInt("user_balance", 0)} Coins"
+        tvWalletBal.text = "● ${prefs.getInt("user_balance", 0)} Coins"
 
         listContainer.removeAllViews()
         if (arr.length() == 0) {
             val empty = TextView(this).apply {
-                text = "No payment requests yet. Tap '+ Add Coins' to buy coins."
+                text = "No payment requests yet."
                 setTextColor(Color.parseColor("#64748B"))
-                textSize = 13.5f
+                textSize = 14f
                 gravity = Gravity.CENTER
                 setPadding(20, 60, 20, 20)
             }
@@ -205,16 +208,23 @@ class WalletHistoryActivity : AppCompatActivity() {
             val coins = item.optInt("coins", 0)
             val status = item.optString("status", "PENDING")
             val timeStr = item.optString("time_str", "")
+            val ssUrl = item.optString("screenshot_url", "")
+
+            val borderColor = when (status) {
+                "APPROVED" -> Color.parseColor("#16A34A")
+                "REJECTED" -> Color.parseColor("#DC2626")
+                else -> Color.parseColor("#F59E0B")
+            }
 
             val cardBg = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 12f
-                setStroke(2, Color.parseColor("#E2E8F0"))
+                setColor(Color.parseColor("#161E31"))
+                cornerRadius = 14f
+                setStroke(2, borderColor)
             }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = cardBg
-                setPadding(28, 24, 28, 24)
+                setPadding(26, 22, 26, 22)
                 val lp = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -228,21 +238,34 @@ class WalletHistoryActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             val tvId = TextView(this).apply {
-                text = "ID: $reqId"
-                setTextColor(Color.parseColor("#2563EB"))
+                text = reqId
+                setTextColor(Color.parseColor("#38BDF8"))
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
+
+            val badgeBg = GradientDrawable().apply {
+                cornerRadius = 10f
+                setColor(
+                    when (status) {
+                        "APPROVED" -> Color.parseColor("#0E2A22")
+                        "REJECTED" -> Color.parseColor("#2A1418")
+                        else -> Color.parseColor("#292111")
+                    }
+                )
+            }
             val tvStatus = TextView(this).apply {
                 text = if (status == "PENDING") "PENDING • Approve in 24hr" else status
-                textSize = 12f
+                textSize = 11.5f
+                background = badgeBg
+                setPadding(16, 8, 16, 8)
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(
                     when (status) {
-                        "APPROVED" -> Color.parseColor("#16A34A")
-                        "REJECTED" -> Color.parseColor("#DC2626")
-                        else -> Color.parseColor("#D97706")
+                        "APPROVED" -> Color.parseColor("#34D399")
+                        "REJECTED" -> Color.parseColor("#F87171")
+                        else -> Color.parseColor("#FACC15")
                     }
                 )
             }
@@ -250,21 +273,44 @@ class WalletHistoryActivity : AppCompatActivity() {
             topRow.addView(tvStatus)
 
             val tvMid = TextView(this).apply {
-                text = "$coins Coins  •  Paid ₹$exactAmt"
-                setTextColor(Color.parseColor("#0F172A"))
+                text = "● $coins Coins   •   Paid ₹$exactAmt"
+                setTextColor(Color.WHITE)
                 textSize = 16f
                 setTypeface(null, Typeface.BOLD)
-                setPadding(0, 8, 0, 4)
+                setPadding(0, 12, 0, 4)
             }
             val tvBottom = TextView(this).apply {
                 text = timeStr
-                setTextColor(Color.parseColor("#64748B"))
+                setTextColor(Color.parseColor("#94A3B8"))
                 textSize = 12f
             }
 
             card.addView(topRow)
             card.addView(tvMid)
             card.addView(tvBottom)
+
+            if (ssUrl.startsWith("http")) {
+                val ivThumb = ImageView(this).apply {
+                    adjustViewBounds = true
+                    maxHeight = 240
+                    val lp = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.topMargin = 12
+                    layoutParams = lp
+                }
+                card.addView(ivThumb)
+                thread {
+                    try {
+                        val s = URL(ssUrl).openStream()
+                        val b = BitmapFactory.decodeStream(s)
+                        s.close()
+                        if (b != null) runOnUiThread { ivThumb.setImageBitmap(b) }
+                    } catch (_: Exception) {}
+                }
+            }
+
             listContainer.addView(card)
         }
     }

@@ -3,8 +3,9 @@ import json
 import re
 import time
 import math
-import string
+import hashlib
 import secrets
+import requests
 from datetime import datetime, timezone, timedelta
 from flask import Flask, request, jsonify, render_template_string, session, redirect, url_for
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -16,6 +17,11 @@ app.secret_key = os.environ.get("SECRET_KEY", "airpay-growfly-super-secret-2026"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASS", "atif809047")
 MERCHANT_UPI_ID = "6387982416-oa1b@ibl"
 MERCHANT_NAME = "airpay"
+
+# Cloudinary Credentials (Cloud name: jpidtomz)
+CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME", "jpidtomz")
+CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY", "825381144621767")
+CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET", "mdx93r1gUaBWNRy_r-NKr0ifquc")
 
 POSSIBLE_URLS = [
     os.environ.get("FIREBASE_DB_URL", "").strip(),
@@ -81,6 +87,32 @@ def ist_time_str():
 def ist_date_key():
     return datetime.now(IST).strftime("%Y-%m-%d")
 
+def upload_to_cloudinary(image_b64, folder="airpay_payments"):
+    """Uploads base64 JPEG image to Cloudinary (jpidtomz) using signed API request."""
+    if not image_b64:
+        return ""
+    try:
+        ts = int(time.time())
+        params_to_sign = f"folder={folder}&timestamp={ts}{CLOUDINARY_API_SECRET}"
+        signature = hashlib.sha1(params_to_sign.encode("utf-8")).hexdigest()
+        data_uri = image_b64 if image_b64.startswith("data:") else f"data:image/jpeg;base64,{image_b64}"
+
+        resp = requests.post(
+            f"https://api.cloudinary.com/v1_1/{CLOUDINARY_CLOUD_NAME}/image/upload",
+            data={
+                "file": data_uri,
+                "api_key": CLOUDINARY_API_KEY,
+                "timestamp": ts,
+                "folder": folder,
+                "signature": signature
+            },
+            timeout=20
+        )
+        res_json = resp.json()
+        return str(res_json.get("secure_url", ""))
+    except Exception:
+        return ""
+
 def generate_tsnuid(existing_users=None):
     letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
     digits = "23456789"
@@ -117,11 +149,6 @@ ALLOWED_PACKAGES = {
 }
 
 def generate_daily_unique_amount(base_rupees):
-    """
-    Generates a unique payment amount with random paise around base_rupees
-    (e.g., for 100 -> 99.01 to 100.99, such as 99.50 or 99.80) that has NOT
-    been used anywhere today (IST) across any user or repeat request.
-    """
     today_key = ist_date_key()
     used_today = set()
     if db_ready:
@@ -129,9 +156,8 @@ def generate_daily_unique_amount(base_rupees):
         if isinstance(existing, dict):
             used_today = set(existing.keys())
 
-    # Range: [base - 0.99, base + 0.99] excluding exact .00 so every user has unique paise
     for _ in range(300):
-        offset_cents = secrets.randbelow(199) - 99  # -99 to +99 paise
+        offset_cents = secrets.randbelow(199) - 99
         if offset_cents == 0:
             offset_cents = 50
         exact_val = round(float(base_rupees) + (offset_cents / 100.0), 2)
@@ -142,7 +168,6 @@ def generate_daily_unique_amount(base_rupees):
                 db.reference(f"daily_used_amounts/{today_key}/{safe_key}").set(int(time.time()))
             return amt_str
 
-    # Fallback scan across all 198 paise slots
     for offset_cents in range(-99, 100):
         if offset_cents == 0:
             continue
@@ -182,7 +207,6 @@ def api_payment_create():
     now_ms = int(time.time() * 1000)
     time_str = ist_time_str()
 
-    # Build standard UPI URI with locked exact amount (am) and Request ID note (tn)
     upi_uri = (
         f"upi://pay?pa={MERCHANT_UPI_ID}"
         f"&pn={MERCHANT_NAME}"
@@ -200,7 +224,9 @@ def api_payment_create():
         "package_rupees": pkg_amount,
         "exact_pay_amount": exact_pay_amount,
         "coins": coins_to_credit,
-        "status": "PENDING",
+        "utr": "",
+        "screenshot_url": "",
+        "status": "CREATED",
         "created_at": now_ms,
         "time_str": time_str,
         "date_key": ist_date_key()
@@ -213,8 +239,47 @@ def api_payment_create():
         "exact_pay_amount": exact_pay_amount,
         "coins": coins_to_credit,
         "upi_uri": upi_uri,
-        "status": "PENDING",
         "time_str": time_str
+    })
+
+@app.route("/api/payment/submit-proof", methods=["POST"])
+def api_payment_submit_proof():
+    if not db_ready:
+        return jsonify({"success": False, "message": "Server offline"}), 500
+    data = request.get_json(silent=True) or {}
+    req_id = str(data.get("request_id", "")).strip()
+    utr = re.sub(r"\D", "", str(data.get("utr", "")))
+    image_b64 = str(data.get("screenshot", "")).strip()
+
+    if not req_id:
+        return jsonify({"success": False, "message": "Invalid Request ID"}), 400
+    if len(utr) < 10:
+        return jsonify({"success": False, "message": "Enter valid 12-digit UTR number"}), 400
+    if not image_b64:
+        return jsonify({"success": False, "message": "Please upload payment screenshot"}), 400
+
+    req_ref = db.reference(f"payment_requests/{req_id}")
+    req_data = req_ref.get()
+    if not req_data:
+        return jsonify({"success": False, "message": "Payment request not found"}), 404
+
+    cloud_url = upload_to_cloudinary(image_b64, folder="airpay_payments")
+    if not cloud_url:
+        return jsonify({"success": False, "message": "Screenshot upload failed, retry"}), 500
+
+    req_ref.update({
+        "utr": utr,
+        "screenshot_url": cloud_url,
+        "status": "PENDING",
+        "submitted_at": int(time.time() * 1000),
+        "time_str": ist_time_str()
+    })
+
+    return jsonify({
+        "success": True,
+        "request_id": req_id,
+        "screenshot_url": cloud_url,
+        "status": "PENDING"
     })
 
 @app.route("/api/payment/user/<uid>", methods=["GET"])
@@ -224,7 +289,7 @@ def api_payment_user_list(uid):
     all_reqs = db.reference("payment_requests").get() or {}
     user_reqs = []
     for k, v in all_reqs.items():
-        if isinstance(v, dict) and v.get("uid") == uid:
+        if isinstance(v, dict) and v.get("uid") == uid and v.get("status") != "CREATED":
             user_reqs.append(v)
     user_reqs.sort(key=lambda x: int(x.get("created_at", 0)), reverse=True)
     return jsonify({"success": True, "requests": user_reqs[:50]})
@@ -455,7 +520,7 @@ def _format_public_state(g, now, include_secret):
 
 def get_config():
     default_cfg = {
-        "slot1_name": "Grow Fly Aviator",
+        "slot1_name": "AIRPAY SLOT 1",
         "notice": "Welcome to airpay"
     }
     if not db_ready:
@@ -982,7 +1047,7 @@ def api_login():
 
     return jsonify({"success": False, "message": "Account not found"}), 404
 
-# ==================== ADMIN PANEL WEBSITE ====================
+# ==================== ADMIN PANEL WEBSITE (SCREENSHOT WITHOUT UTR) ====================
 
 ADMIN_LOGIN_HTML = """
 <!DOCTYPE html>
@@ -1079,6 +1144,11 @@ ADMIN_DASHBOARD_HTML = """
   .row { display:flex; gap:8px; align-items:center; }
   .row input { margin-bottom:0; }
   .msg { background:#065f46; color:#34d399; padding:12px; border-radius:10px; margin-bottom:14px; font-size:14px; }
+  .proof-img {
+    width:100%; max-height:260px; object-fit:contain;
+    background:#05070b; border:1px solid #334155; border-radius:10px;
+    margin-bottom:10px; cursor:pointer;
+  }
 
   .modal-bg {
     display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85);
@@ -1146,9 +1216,9 @@ ADMIN_DASHBOARD_HTML = """
     </div>
   </div>
 
-  <!-- COIN DEPOSIT / PAYMENT REQUESTS SECTION -->
+  <!-- COIN DEPOSIT REQUESTS (ONLY SCREENSHOT + AMOUNT, UTR REMOVED) -->
   <div class="card">
-    <h2>Coin Deposit Requests ({{ pay_requests|length }})</h2>
+    <h2>Coin Deposit Screenshots ({{ pay_requests|length }})</h2>
     <input type="text" id="paySearchInput" oninput="filterPayments()" placeholder="🔍 Search by Request ID, Exact Amount (e.g. 99.80), Name, or tsnuid...">
     {% for r in pay_requests %}
     <div class="user-item searchable-pay" data-pay="{{ (r.request_id ~ ' ' ~ r.exact_pay_amount ~ ' ' ~ r.user_name ~ ' ' ~ r.tsnuid ~ ' ' ~ r.user_phone)|lower }}">
@@ -1160,6 +1230,13 @@ ADMIN_DASHBOARD_HTML = """
         Phone: {{ r.user_phone }} • {{ r.time_str }} •
         Status: <b style="color:{{ '#22c55e' if r.status == 'APPROVED' else ('#ef4444' if r.status == 'REJECTED' else '#facc15') }};">{{ r.status }}</b>
       </div>
+
+      {% if r.screenshot_url %}
+      <a href="{{ r.screenshot_url }}" target="_blank">
+        <img src="{{ r.screenshot_url }}" class="proof-img" alt="Payment Screenshot">
+      </a>
+      {% endif %}
+
       {% if r.status == 'PENDING' %}
       <form class="row" method="POST" action="/admin/payment-action">
         <input type="hidden" name="request_id" value="{{ r.request_id }}">
@@ -1170,7 +1247,7 @@ ADMIN_DASHBOARD_HTML = """
       {% endif %}
     </div>
     {% else %}
-    <p style="color:#64748b; font-size:13px;">Abhi koi payment request nahi hai.</p>
+    <p style="color:#64748b; font-size:13px;">Abhi koi payment screenshot request nahi hai.</p>
     {% endfor %}
   </div>
 
@@ -1532,9 +1609,9 @@ def admin_dashboard():
                     u["tsnuid"] = ensure_user_tsnuid(uid, u)
             raw_reqs = db.reference("payment_requests").get() or {}
             for k, v in raw_reqs.items():
-                if isinstance(v, dict):
+                if isinstance(v, dict) and v.get("status") != "CREATED":
                     pay_requests.append(v)
-            pay_requests.sort(key=lambda x: (x.get("status") == "PENDING", int(x.get("created_at", 0))), reverse=True)
+            pay_requests.sort(key=lambda x: (x.get("status") == "PENDING", int(x.get("submitted_at", x.get("created_at", 0)))), reverse=True)
         except Exception:
             pass
     return render_template_string(
@@ -1633,7 +1710,7 @@ def admin_save_config():
         return redirect(url_for("admin_login"))
     if db_ready:
         db.reference("app_config").set({
-            "slot1_name": request.form.get("slot1_name", "Grow Fly Aviator").strip(),
+            "slot1_name": request.form.get("slot1_name", "AIRPAY SLOT 1").strip(),
             "notice": request.form.get("notice", "Welcome to airpay").strip()
         })
     return redirect(url_for("admin_dashboard", msg="Slot One settings saved!"))
