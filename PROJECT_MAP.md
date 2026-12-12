@@ -19,3 +19,8 @@
 - `MainActivity.kt` + `LiquidEngineView.kt` -> Clean single **Slot One** launcher card (all extra liquid glass buttons removed) + 2s live sync + instant suspend modal
 - `WebGameActivity.kt` + `assets/slot1.html` -> Status-bar safe in-app Aviator game with 2 stacked long green bet tiles, `Insufficient coins` red warning, live `Math.exp(0.06 * t)` cashout, and instant suspend overlay
 - CI/CD: `.github/workflows/build.yml` (Google Maven mirror + Gradle cache)
+
+## 4. Public UX & Auth Privacy
+- Wrong password or unknown user returns generic `Account not found`.
+- All admin references removed from Android client messages.
+- Betting buttons show only live growing coin payout (`CASH OUT X COINS`) without extra status clutter (only `Insufficient coins` in red when balance is low).

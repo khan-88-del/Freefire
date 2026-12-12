@@ -57,7 +57,7 @@ class LoginActivity : AppCompatActivity() {
             val idVal = etLoginIdentifier.text.toString().trim()
             val passVal = etLoginPassword.text.toString().trim()
             if (idVal.isEmpty() || passVal.length != 6) {
-                Toast.makeText(this, "Email/Number aur 6-digit password dalein", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Enter Email or Mobile Number and 6-digit password", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val payload = JSONObject().apply {
@@ -74,7 +74,7 @@ class LoginActivity : AppCompatActivity() {
             val passVal = etRegPassword.text.toString().trim()
 
             if (nameVal.isEmpty() || emailVal.isEmpty() || phoneVal.length != 10 || passVal.length != 6) {
-                Toast.makeText(this, "Sabhi details aur 6-digit password sahi dalein", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Please enter all details and a 6-digit password", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val payload = JSONObject().apply {
@@ -140,7 +140,7 @@ class LoginActivity : AppCompatActivity() {
                 runOnUiThread {
                     loader.visibility = View.GONE
                     btn.isEnabled = true
-                    Toast.makeText(this, "Server start ho raha hai, 10 sec baad dubara try karein", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Connecting to server, please try again in a few seconds", Toast.LENGTH_LONG).show()
                 }
             }
         }

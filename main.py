@@ -503,18 +503,18 @@ def api_register():
     password = str(data.get("password", "")).strip()
 
     if not name or not email or len(phone) != 10:
-        return jsonify({"success": False, "message": "Sahi Name, Email aur 10-digit Mobile Number dalein"}), 400
+        return jsonify({"success": False, "message": "Please enter valid Name, Email and 10-digit Mobile Number"}), 400
     if not re.fullmatch(r"\d{6}", password):
-        return jsonify({"success": False, "message": "Password exact 6 digits ka hona chahiye"}), 400
+        return jsonify({"success": False, "message": "Password must be 6 digits"}), 400
 
     users_ref = db.reference("users")
     all_users = users_ref.get() or {}
 
     for uid, u in all_users.items():
         if u.get("email") == email:
-            return jsonify({"success": False, "message": "Ye Email pehle se registered hai"}), 409
+            return jsonify({"success": False, "message": "Email already registered"}), 409
         if u.get("phone") == phone:
-            return jsonify({"success": False, "message": "Ye Mobile Number pehle se registered hai"}), 409
+            return jsonify({"success": False, "message": "Mobile number already registered"}), 409
 
     new_user = users_ref.push({
         "name": name,
@@ -543,7 +543,7 @@ def api_login():
     password = str(data.get("password", "")).strip()
 
     if not identifier or not password:
-        return jsonify({"success": False, "message": "Email/Number aur Password dalein"}), 400
+        return jsonify({"success": False, "message": "Enter Email or Mobile Number and Password"}), 400
 
     clean_phone = re.sub(r"\D", "", identifier)[-10:]
     users_ref = db.reference("users")
@@ -567,9 +567,9 @@ def api_login():
                     "config": get_config()
                 }), 200
             else:
-                return jsonify({"success": False, "message": "Galat Password"}), 401
+                return jsonify({"success": False, "message": "Account not found"}), 401
 
-    return jsonify({"success": False, "message": "Account nahi mila, pehle Register karein"}), 404
+    return jsonify({"success": False, "message": "Account not found"}), 404
 
 # ==================== ADMIN PANEL WEBSITE ====================
 

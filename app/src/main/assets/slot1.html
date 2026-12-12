@@ -179,7 +179,7 @@
     <div style="background:#161d2b;border:2px solid #ef4444;border-radius:18px;padding:24px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
       <div style="font-size:38px;margin-bottom:10px;">🚫</div>
       <div style="font-size:19px;font-weight:900;color:#ff2e4c;margin-bottom:8px;">Your account has been suspended</div>
-      <div style="font-size:13px;color:#94a3b8;">Contact administrator for support.</div>
+      <div style="font-size:13px;color:#94a3b8;">Access restricted for this account.</div>
     </div>
   </div>
 
@@ -341,7 +341,7 @@
         t.bet = amount;
         t.targetRound = data.round_id;
         t.status = (state === "WAITING" && data.round_id === currentRoundId) ? "ACTIVE" : "QUEUED";
-        setTileMsg(idx, "Bet placed: -" + amount + " coins", false);
+        setTileMsg(idx, "", false);
         refreshTileButton(idx);
       } catch (e) {
         setTileMsg(idx, "Network error, retry", true);
@@ -367,7 +367,7 @@
         if (data.success) {
           totalCoins = data.balance;
           updateWalletUI();
-          setTileMsg(idx, "+" + data.won + " Coins won at " + data.multiplier.toFixed(2) + "x!", false);
+          setTileMsg(idx, "", false);
         } else {
           setTileMsg(idx, data.message || "Crashed!", true);
         }
@@ -459,7 +459,7 @@
 
     [1, 2].forEach(i => {
       if (tiles[i].status === "ACTIVE") {
-        setTileMsg(i, "Crashed at " + multiplier.toFixed(2) + "x (-" + tiles[i].bet + " coins)", true);
+        setTileMsg(i, "", false);
         tiles[i].status = "IDLE";
         tiles[i].targetRound = -1;
       }
