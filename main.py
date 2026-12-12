@@ -750,6 +750,28 @@ ADMIN_DASHBOARD_HTML = """
   </div>
 
 <script>
+  let lastBeatSent = 0;
+
+  async function reportAdminActivity() {
+    const cb = document.getElementById("botCheckbox");
+    if (!cb || cb.checked) return; // Only need heartbeat when Auto-Bot is OFF
+    const now = Date.now();
+    if (now - lastBeatSent < 1200) return;
+    lastBeatSent = now;
+    try {
+      const r = await fetch("/api/admin/heartbeat", { method: "POST" });
+      const d = await r.json();
+      if (d.success && !d.bot_enabled) {
+        const sub = document.getElementById("botSubText");
+        if (sub) sub.innerText = "OFF: Touch/Scroll detected — timer reset (16s)";
+      }
+    } catch (e) {}
+  }
+
+  ["touchstart", "touchmove", "scroll", "click", "mousemove", "keydown"].forEach(evt => {
+    window.addEventListener(evt, reportAdminActivity, { passive: true });
+  });
+
   setInterval(async () => {
     try {
       const r = await fetch("/api/admin/aviator-state");
@@ -768,7 +790,7 @@ ADMIN_DASHBOARD_HTML = """
       if (sub) {
         sub.innerText = g.bot_enabled
           ? "Active: Har baar bilkul alag random number par crash karega"
-          : `OFF: Agar admin idle raha to ${g.bot_auto_resume_in}s me auto ON hoga`;
+          : `OFF: Koi touch/scroll nahi hua to ${g.bot_auto_resume_in}s me bot auto ON hoga`;
       }
     } catch(e) {}
   }, 600);
@@ -776,6 +798,21 @@ ADMIN_DASHBOARD_HTML = """
 </body>
 </html>
 """
+
+
+@app.route("/api/admin/heartbeat", methods=["POST"])
+def api_admin_heartbeat():
+    if not session.get("is_admin"):
+        return jsonify({"success": False}), 403
+    if not db_ready:
+        return jsonify({"success": False}), 500
+    ref = db.reference("aviator_live")
+    g = ref.get() or {}
+    if not bool(g.get("bot_enabled", True)):
+        now = time.time()
+        ref.update({"bot_disabled_at": now})
+        return jsonify({"success": True, "bot_enabled": False, "bot_auto_resume_in": 16})
+    return jsonify({"success": True, "bot_enabled": True, "bot_auto_resume_in": 0})
 
 @app.route("/api/admin/aviator-state", methods=["GET"])
 def api_admin_aviator_state():

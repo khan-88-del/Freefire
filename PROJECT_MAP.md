@@ -10,7 +10,7 @@
 ## 2. Smart Aviator Engine & Rules (`main.py`)
 - **4-Tier Bet-Size Detector:** `<=10` coins → up to `20.00x`; `<=100` coins → up to `16.00x`; `<1000` (and `<=5000`) → max `10.00x`; `>5000` coins (all users combined) → House Cap Lock (`<= 5.00x`).
 - **Zero-Repeat Unique Bot:** Checks last 25 rounds so no decimal crash multiplier ever repeats.
-- **16-Second Idle Fail-Safe:** If Admin unchecks Auto-Bot and leaves/stays idle for 16s, server automatically re-enables Auto-Bot to prevent house loss.
+- **16-Second Touch/Scroll Activity Fail-Safe:** Admin dashboard listens to `touchstart`, `touchmove`, `scroll`, `click`, `mousemove`, and `keydown` via `POST /api/admin/heartbeat`, resetting the 16s countdown on interaction; if admin closes the page or has zero activity for 16s, Auto-Bot turns back ON automatically.
 - **User Profit % & Ban System:** Tracks `total_bet` and `total_won` per user, displays Profit % in Admin Panel, and triggers instant `"Your account has been suspended"` modal in game & login.
 
 ## 3. Android App Structure (`com.airpay.app`)
