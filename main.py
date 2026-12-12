@@ -18,7 +18,6 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASS", "atif809047")
 MERCHANT_UPI_ID = "6387982416-oa1b@ibl"
 MERCHANT_NAME = "airpay"
 
-# Cloudinary Credentials (Cloud name: jpidtomz)
 CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME", "jpidtomz")
 CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY", "825381144621767")
 CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET", "mdx93r1gUaBWNRy_r-NKr0ifquc")
@@ -82,13 +81,26 @@ init_firebase()
 IST = timezone(timedelta(hours=5, minutes=30))
 
 def ist_time_str():
-    return datetime.now(IST).strftime("%d %b, %I:%M %p")
+    return datetime.now(IST).strftime("%d %b %Y, %I:%M %p")
 
 def ist_date_key():
     return datetime.now(IST).strftime("%Y-%m-%d")
 
+def log_user_coin_history(uid, coins, source_label, amount_paid="", tx_id=""):
+    """Records every coin addition (old to new) per user in Firebase."""
+    if not db_ready or not uid:
+        return
+    now_ms = int(time.time() * 1000)
+    db.reference(f"coin_history/{uid}").push({
+        "coins": int(coins),
+        "source": str(source_label),
+        "amount_paid": str(amount_paid),
+        "tx_id": str(tx_id),
+        "time_str": ist_time_str(),
+        "ts": now_ms
+    })
+
 def upload_to_cloudinary(image_b64, folder="airpay_payments"):
-    """Uploads base64 JPEG image to Cloudinary (jpidtomz) using signed API request."""
     if not image_b64:
         return ""
     try:
@@ -293,6 +305,124 @@ def api_payment_user_list(uid):
             user_reqs.append(v)
     user_reqs.sort(key=lambda x: int(x.get("created_at", 0)), reverse=True)
     return jsonify({"success": True, "requests": user_reqs[:50]})
+
+# ==================== ADMIN LIVE APPROVALS & USER COIN HISTORY APIS ====================
+
+@app.route("/api/admin/approvals/pending", methods=["GET"])
+def api_admin_approvals_pending():
+    if not session.get("is_admin"):
+        return jsonify({"success": False}), 403
+    if not db_ready:
+        return jsonify({"success": True, "count": 0, "items": []})
+
+    raw_reqs = db.reference("payment_requests").get() or {}
+    pending = []
+    for k, v in raw_reqs.items():
+        if isinstance(v, dict) and v.get("status") == "PENDING":
+            pending.append({
+                "request_id": v.get("request_id", k),
+                "uid": v.get("uid", ""),
+                "tsnuid": v.get("tsnuid", ""),
+                "user_name": v.get("user_name", "User"),
+                "user_phone": v.get("user_phone", ""),
+                "exact_pay_amount": v.get("exact_pay_amount", "0.00"),
+                "coins": int(v.get("coins", 0)),
+                "screenshot_url": v.get("screenshot_url", ""),
+                "time_str": v.get("time_str", ""),
+                "submitted_at": int(v.get("submitted_at", v.get("created_at", 0)))
+            })
+    pending.sort(key=lambda x: x["submitted_at"], reverse=True)
+    return jsonify({"success": True, "count": len(pending), "items": pending})
+
+@app.route("/api/admin/approvals/decide", methods=["POST"])
+def api_admin_approvals_decide():
+    if not session.get("is_admin"):
+        return jsonify({"success": False}), 403
+    if not db_ready:
+        return jsonify({"success": False}), 500
+
+    data = request.get_json(silent=True) or {}
+    req_id = str(data.get("request_id", "")).strip()
+    action = str(data.get("action", "")).strip()  # "accept" or "reject"
+
+    req_ref = db.reference(f"payment_requests/{req_id}")
+    req_data = req_ref.get()
+    if not req_data:
+        return jsonify({"success": False, "message": "Request not found"}), 404
+
+    if action == "accept":
+        if req_data.get("status") == "PENDING":
+            uid = req_data.get("uid")
+            coins_add = int(req_data.get("coins", 0))
+            exact_amt = str(req_data.get("exact_pay_amount", ""))
+            u_ref = db.reference(f"users/{uid}")
+            u = u_ref.get() or {}
+            curr_bal = int(u.get("balance", 0))
+            u_ref.update({"balance": curr_bal + coins_add})
+            req_ref.update({"status": "APPROVED", "approved_at": int(time.time() * 1000)})
+            log_user_coin_history(uid, coins_add, "Deposit Approved", f"₹{exact_amt}", req_id)
+        return jsonify({"success": True, "status": "APPROVED"})
+
+    elif action == "reject":
+        req_ref.update({"status": "REJECTED", "rejected_at": int(time.time() * 1000)})
+        return jsonify({"success": True, "status": "REJECTED"})
+
+    return jsonify({"success": False}), 400
+
+@app.route("/api/admin/user-coin-history/<uid>", methods=["GET"])
+def api_admin_user_coin_history(uid):
+    if not session.get("is_admin"):
+        return jsonify({"success": False}), 403
+    if not db_ready or not uid:
+        return jsonify({"success": False}), 400
+
+    u = db.reference(f"users/{uid}").get() or {}
+    tsn = ensure_user_tsnuid(uid, u)
+
+    raw_hist = db.reference(f"coin_history/{uid}").get() or {}
+    entries = []
+    for k, v in raw_hist.items():
+        if isinstance(v, dict):
+            entries.append({
+                "coins": int(v.get("coins", 0)),
+                "source": v.get("source", "Coins Added"),
+                "amount_paid": v.get("amount_paid", ""),
+                "tx_id": v.get("tx_id", ""),
+                "time_str": v.get("time_str", ""),
+                "ts": int(v.get("ts", 0))
+            })
+
+    # Include any approved payment requests if not already in coin_history
+    seen_tx = {e["tx_id"] for e in entries if e["tx_id"]}
+    all_reqs = db.reference("payment_requests").get() or {}
+    for k, r in all_reqs.items():
+        if isinstance(r, dict) and r.get("uid") == uid and r.get("status") == "APPROVED":
+            rid = r.get("request_id", k)
+            if rid not in seen_tx:
+                entries.append({
+                    "coins": int(r.get("coins", 0)),
+                    "source": "Deposit Approved",
+                    "amount_paid": f"₹{r.get('exact_pay_amount', '')}",
+                    "tx_id": rid,
+                    "time_str": r.get("time_str", ""),
+                    "ts": int(r.get("approved_at", r.get("created_at", 0)))
+                })
+
+    # Sort Old to New (chronological order as requested)
+    entries.sort(key=lambda x: x["ts"])
+
+    return jsonify({
+        "success": True,
+        "user": {
+            "uid": uid,
+            "tsnuid": tsn,
+            "name": u.get("name", "User"),
+            "email": u.get("email", ""),
+            "phone": u.get("phone", ""),
+            "balance": int(u.get("balance", 0))
+        },
+        "history": entries
+    })
 
 # ==================== AVIATOR ENGINE: 4-TIER DETECTOR + UNIQUE BOT + 16s FAILSAFE ====================
 
@@ -1047,7 +1177,7 @@ def api_login():
 
     return jsonify({"success": False, "message": "Account not found"}), 404
 
-# ==================== ADMIN PANEL WEBSITE (SCREENSHOT WITHOUT UTR) ====================
+# ==================== ADMIN PANEL WEBSITE ====================
 
 ADMIN_LOGIN_HTML = """
 <!DOCTYPE html>
@@ -1085,36 +1215,40 @@ ADMIN_DASHBOARD_HTML = """
 <title>airpay Slot 1 Control Center</title>
 <style>
   body { background:#0b0e14; color:#fff; font-family:system-ui,sans-serif; margin:0; padding:16px; }
-  .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; gap:10px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; gap:8px; flex-wrap:wrap; }
   .topbar h1 { font-size:19px; margin:0; color:#ffd600; }
-  .top-actions { display:flex; align-items:center; gap:10px; }
-  .mail-btn {
+  .top-actions { display:flex; align-items:center; gap:8px; }
+  .nav-pill-btn {
     position:relative;
     background:#161d2b;
     border:1.5px solid #334155;
     color:#fff;
-    padding:8px 13px;
+    padding:8px 12px;
     border-radius:12px;
-    font-size:14px;
+    font-size:13px;
     font-weight:800;
     cursor:pointer;
     display:flex;
     align-items:center;
     gap:6px;
   }
-  .mail-btn.has-unread { border-color:#ef4444; background:#2a1218; }
-  .red-dot {
-    width:10px; height:10px; border-radius:50%; background:#ef4444;
-    display:none; box-shadow:0 0 8px #ef4444;
+  .nav-pill-btn.has-alert {
+    border-color:#ef4444;
+    background:#311219;
+    box-shadow:0 0 12px rgba(239,68,68,0.4);
   }
-  .mail-btn.has-unread .red-dot { display:inline-block; }
-  .sms-badge {
+  .red-dot {
+    width:9px; height:9px; border-radius:50%; background:#ef4444;
+    display:none;
+  }
+  .nav-pill-btn.has-alert .red-dot { display:inline-block; }
+  .cnt-badge {
     background:#ef4444; color:#fff; font-size:11px; font-weight:900;
     padding:2px 6px; border-radius:999px; display:none;
   }
-  .mail-btn.has-unread .sms-badge { display:inline-block; }
+  .nav-pill-btn.has-alert .cnt-badge { display:inline-block; }
 
-  .logout { color:#f87171; text-decoration:none; font-weight:700; font-size:13px; }
+  .logout { color:#f87171; text-decoration:none; font-weight:700; font-size:13px; margin-left:4px; }
   .card { background:#161d2b; padding:18px; border-radius:18px; margin-bottom:18px; border:1px solid rgba(255,255,255,0.08); }
   .card h2 { margin:0 0 12px; font-size:17px; color:#fff; }
   .live-box { background:#0f172a; padding:14px; border-radius:14px; border:1px solid #1e293b; text-align:center; margin-bottom:14px; }
@@ -1126,8 +1260,8 @@ ADMIN_DASHBOARD_HTML = """
   .btn-preset { background:#1e293b; color:#ffd600; border:1px solid #334155; }
   .btn-yellow { background:#ffd600; color:#0b0e14; width:100%; }
   .btn-cyan { background:#00e5ff; color:#0b0e14; }
-  .btn-green { background:#22c55e; color:#0b0e14; }
-  .btn-red { background:#ef4444; color:#fff; }
+  .btn-green { background:#22c55e; color:#0b0e14; flex:1; }
+  .btn-red { background:#ef4444; color:#fff; flex:1; }
   label { display:block; font-size:13px; color:#94a3b8; margin-bottom:6px; }
   input[type=text], input[type=number] { width:100%; box-sizing:border-box; padding:11px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:#fff; margin-bottom:12px; font-size:14px; }
   .bot-row { display:flex; align-items:center; justify-content:space-between; background:#0f172a; padding:12px 14px; border-radius:12px; margin-bottom:14px; border:1px solid #1e293b; }
@@ -1135,6 +1269,8 @@ ADMIN_DASHBOARD_HTML = """
   .hist-wrap { display:flex; flex-wrap:wrap; gap:6px; }
   .hist-pill { background:#0f172a; padding:6px 10px; border-radius:999px; font-size:12px; font-weight:800; color:#38bdf8; border:1px solid #1e293b; }
   .user-item { background:#0f172a; padding:14px; border-radius:12px; margin-bottom:10px; border:1px solid #1e293b; }
+  .user-clickable { cursor:pointer; transition:border-color 0.15s; }
+  .user-clickable:hover { border-color:#38BDF8; }
   .user-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; margin-bottom:6px; }
   .tsn-tag { background:#1e293b; color:#00e5ff; font-size:11px; font-weight:900; padding:2px 7px; border-radius:6px; letter-spacing:0.6px; }
   .profit-badge { font-size:12px; font-weight:900; padding:3px 8px; border-radius:8px; }
@@ -1145,13 +1281,13 @@ ADMIN_DASHBOARD_HTML = """
   .row input { margin-bottom:0; }
   .msg { background:#065f46; color:#34d399; padding:12px; border-radius:10px; margin-bottom:14px; font-size:14px; }
   .proof-img {
-    width:100%; max-height:260px; object-fit:contain;
+    width:100%; max-height:240px; object-fit:contain;
     background:#05070b; border:1px solid #334155; border-radius:10px;
-    margin-bottom:10px; cursor:pointer;
+    margin:8px 0 10px; cursor:pointer;
   }
 
   .modal-bg {
-    display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85);
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,0.86);
     z-index:999; padding:14px; overflow-y:auto;
   }
   .modal-card {
@@ -1175,22 +1311,55 @@ ADMIN_DASHBOARD_HTML = """
   .c-admin { align-self:flex-end; background:#ffd600; color:#0b0e14; font-weight:700; }
   .c-time { font-size:10px; opacity:0.65; margin-top:4px; display:block; }
   .c-img { max-width:100%; border-radius:8px; margin-bottom:4px; display:block; }
+  .hist-entry {
+    background:#0f172a; border:1px solid #1e293b; border-radius:10px;
+    padding:10px 12px; margin-bottom:8px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
 </style>
 </head>
 <body>
   <div class="topbar">
     <h1>airpay Admin</h1>
     <div class="top-actions">
-      <button id="adminMailBtn" class="mail-btn" onclick="openInboxModal()">
+      <button id="adminApproveBtn" class="nav-pill-btn" onclick="openApprovalsModal()">
+        <span class="red-dot"></span>
+        <span>✓ Approvals</span>
+        <span class="cnt-badge" id="adminApproveCount">0</span>
+      </button>
+      <button id="adminMailBtn" class="nav-pill-btn" onclick="openInboxModal()">
         <span class="red-dot"></span>
         <span>✉️ Mail</span>
-        <span class="sms-badge" id="adminSmsCount">0</span>
+        <span class="cnt-badge" id="adminSmsCount">0</span>
       </button>
       <a href="/admin/logout" class="logout">Logout</a>
     </div>
   </div>
 
   {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+
+  <!-- SEPARATE APPROVALS POPUP MODAL (20ms LIVE REFRESH) -->
+  <div id="approvalsModal" class="modal-bg">
+    <div class="modal-card">
+      <div class="modal-top">
+        <h3 style="margin:0;color:#ffd600;">Pending Coin Approvals</h3>
+        <button onclick="closeApprovalsModal()" style="background:none;border:none;color:#94a3b8;font-size:20px;font-weight:900;cursor:pointer;">✕</button>
+      </div>
+      <div id="approvalsListContainer"></div>
+    </div>
+  </div>
+
+  <!-- USER ALL OLD-TO-NEW COIN HISTORY MODAL -->
+  <div id="coinHistoryModal" class="modal-bg">
+    <div class="modal-card">
+      <div class="modal-top">
+        <h3 id="coinHistTitle" style="margin:0;color:#00e5ff;">User Coin History</h3>
+        <button onclick="closeCoinHistoryModal()" style="background:none;border:none;color:#94a3b8;font-size:20px;font-weight:900;cursor:pointer;">✕</button>
+      </div>
+      <div id="coinHistSummary" style="font-size:13px;color:#94a3b8;margin-bottom:12px;"></div>
+      <div id="coinHistList"></div>
+    </div>
+  </div>
 
   <!-- MAIL INBOX & USER PROFILE CHAT MODAL -->
   <div id="mailModal" class="modal-bg">
@@ -1214,41 +1383,6 @@ ADMIN_DASHBOARD_HTML = """
         </div>
       </div>
     </div>
-  </div>
-
-  <!-- COIN DEPOSIT REQUESTS (ONLY SCREENSHOT + AMOUNT, UTR REMOVED) -->
-  <div class="card">
-    <h2>Coin Deposit Screenshots ({{ pay_requests|length }})</h2>
-    <input type="text" id="paySearchInput" oninput="filterPayments()" placeholder="🔍 Search by Request ID, Exact Amount (e.g. 99.80), Name, or tsnuid...">
-    {% for r in pay_requests %}
-    <div class="user-item searchable-pay" data-pay="{{ (r.request_id ~ ' ' ~ r.exact_pay_amount ~ ' ' ~ r.user_name ~ ' ' ~ r.tsnuid ~ ' ' ~ r.user_phone)|lower }}">
-      <div class="user-head">
-        <span><span class="tsn-tag">{{ r.request_id }}</span> {{ r.user_name }} ({{ r.tsnuid }})</span>
-        <span style="color:#ffd600;font-size:15px;">₹{{ r.exact_pay_amount }} → {{ r.coins }} Coins</span>
-      </div>
-      <div class="user-sub">
-        Phone: {{ r.user_phone }} • {{ r.time_str }} •
-        Status: <b style="color:{{ '#22c55e' if r.status == 'APPROVED' else ('#ef4444' if r.status == 'REJECTED' else '#facc15') }};">{{ r.status }}</b>
-      </div>
-
-      {% if r.screenshot_url %}
-      <a href="{{ r.screenshot_url }}" target="_blank">
-        <img src="{{ r.screenshot_url }}" class="proof-img" alt="Payment Screenshot">
-      </a>
-      {% endif %}
-
-      {% if r.status == 'PENDING' %}
-      <form class="row" method="POST" action="/admin/payment-action">
-        <input type="hidden" name="request_id" value="{{ r.request_id }}">
-        <input type="number" name="custom_coins" value="{{ r.coins }}" placeholder="Coins">
-        <button type="submit" name="action" value="approve" class="btn btn-green">✓ Add Coins</button>
-        <button type="submit" name="action" value="reject" class="btn btn-red">Reject</button>
-      </form>
-      {% endif %}
-    </div>
-    {% else %}
-    <p style="color:#64748b; font-size:13px;">Abhi koi payment screenshot request nahi hai.</p>
-    {% endfor %}
   </div>
 
   <div class="card">
@@ -1324,6 +1458,7 @@ ADMIN_DASHBOARD_HTML = """
 
   <div class="card">
     <h2>Registered Users ({{ users|length }})</h2>
+    <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">Tap any user card to view full old-to-new coin history</div>
     <input type="text" id="userSearchInput" oninput="filterUsers()" placeholder="🔍 Search by Name, Mobile Number, Email, or tsnuid...">
     <div id="usersListContainer">
       {% for uid, u in users.items() %}
@@ -1331,7 +1466,9 @@ ADMIN_DASHBOARD_HTML = """
       {% set t_won = u.total_won or 0 %}
       {% set net = t_won - t_bet %}
       {% set profit_pct = ((net * 100.0 / t_bet)|round|int) if t_bet > 0 else 0 %}
-      <div class="user-item searchable-user" data-search="{{ (u.name ~ ' ' ~ u.phone ~ ' ' ~ u.email ~ ' ' ~ (u.tsnuid or ''))|lower }}">
+      <div class="user-item user-clickable searchable-user"
+           data-search="{{ (u.name ~ ' ' ~ u.phone ~ ' ' ~ u.email ~ ' ' ~ (u.tsnuid or ''))|lower }}"
+           onclick="openUserCoinHistory('{{ uid }}')">
         <div class="user-head">
           <span>{{ u.name }} <span class="tsn-tag">{{ u.tsnuid or 'N/A' }}</span> • <b style="color:#ffd600;">{{ u.balance or 0 }} Coins</b></span>
           <span class="profit-badge {{ 'prof-pos' if profit_pct >= 0 else 'prof-neg' }}">
@@ -1339,10 +1476,10 @@ ADMIN_DASHBOARD_HTML = """
           </span>
         </div>
         <div class="user-sub">{{ u.email }} • {{ u.phone }} | Bet: {{ t_bet }} • Won: {{ t_won }}</div>
-        <div class="row" style="margin-bottom:8px;">
+        <div class="row" style="margin-bottom:8px;" onclick="event.stopPropagation()">
           <button type="button" class="btn btn-preset" style="width:100%;" onclick="openUserChat('{{ uid }}')">💬 Open Profile & Chat</button>
         </div>
-        <form class="row" method="POST" action="/admin/update-user">
+        <form class="row" method="POST" action="/admin/update-user" onclick="event.stopPropagation()">
           <input type="hidden" name="uid" value="{{ uid }}">
           <input type="number" name="balance" value="{{ u.balance or 0 }}" placeholder="Coins">
           <button type="submit" name="action" value="balance" class="btn btn-cyan">Set Coins</button>
@@ -1366,14 +1503,127 @@ ADMIN_DASHBOARD_HTML = """
     });
   }
 
-  function filterPayments() {
-    const q = (document.getElementById("paySearchInput").value || "").trim().toLowerCase();
-    document.querySelectorAll(".searchable-pay").forEach(el => {
-      const hay = el.getAttribute("data-pay") || "";
-      el.style.display = (!q || hay.includes(q)) ? "block" : "none";
-    });
+  // ==================== SEPARATE APPROVALS MODAL (20ms POLLING) ====================
+  let lastRenderedApprovalsHash = "";
+  let isPollingApprovals = false;
+
+  function openApprovalsModal() {
+    document.getElementById("approvalsModal").style.display = "block";
+    lastRenderedApprovalsHash = "";
+    pollApprovals();
   }
 
+  function closeApprovalsModal() {
+    document.getElementById("approvalsModal").style.display = "none";
+  }
+
+  async function decideApproval(reqId, action) {
+    // Optimistically remove card immediately
+    const cardEl = document.getElementById("apr_" + reqId);
+    if (cardEl) cardEl.remove();
+
+    try {
+      await fetch("/api/admin/approvals/decide", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_id: reqId, action: action })
+      });
+      lastRenderedApprovalsHash = "";
+      pollApprovals();
+    } catch (e) {}
+  }
+
+  async function pollApprovals() {
+    if (isPollingApprovals) return;
+    isPollingApprovals = true;
+    try {
+      const r = await fetch("/api/admin/approvals/pending");
+      const d = await r.json();
+      if (!d.success) return;
+
+      const btn = document.getElementById("adminApproveBtn");
+      const cnt = document.getElementById("adminApproveCount");
+      if (d.count > 0) {
+        btn.classList.add("has-alert");
+        cnt.innerText = d.count;
+      } else {
+        btn.classList.remove("has-alert");
+        cnt.innerText = "0";
+      }
+
+      if (document.getElementById("approvalsModal").style.display === "block") {
+        const hash = JSON.stringify(d.items.map(x => x.request_id));
+        if (hash !== lastRenderedApprovalsHash) {
+          lastRenderedApprovalsHash = hash;
+          const container = document.getElementById("approvalsListContainer");
+          if (!d.items || d.items.length === 0) {
+            container.innerHTML = `<p style="color:#64748b;font-size:13px;text-align:center;padding:24px 0;">Abhi koi pending approval nahi hai.</p>`;
+          } else {
+            container.innerHTML = d.items.map(item => `
+              <div class="user-item" id="apr_${item.request_id}">
+                <div class="user-head">
+                  <span>${item.user_name} <span class="tsn-tag">${item.tsnuid}</span></span>
+                  <span style="color:#ffd600;font-size:15px;">₹${item.exact_pay_amount} → ${item.coins} Coins</span>
+                </div>
+                <div class="user-sub">
+                  Transaction ID: <b style="color:#00e5ff;">${item.request_id}</b> • ${item.time_str}
+                </div>
+                ${item.screenshot_url ? `<a href="${item.screenshot_url}" target="_blank"><img src="${item.screenshot_url}" class="proof-img"></a>` : ""}
+                <div class="row">
+                  <button type="button" class="btn btn-green" onclick="decideApproval('${item.request_id}', 'accept')">✓ Accept</button>
+                  <button type="button" class="btn btn-red" onclick="decideApproval('${item.request_id}', 'reject')">✕ Reject</button>
+                </div>
+              </div>
+            `).join("");
+          }
+        }
+      }
+    } catch (e) {
+    } finally {
+      isPollingApprovals = false;
+    }
+  }
+  setInterval(pollApprovals, 20);
+  pollApprovals();
+
+  // ==================== USER OLD-TO-NEW COIN HISTORY MODAL ====================
+  function closeCoinHistoryModal() {
+    document.getElementById("coinHistoryModal").style.display = "none";
+  }
+
+  async function openUserCoinHistory(uid) {
+    document.getElementById("coinHistoryModal").style.display = "block";
+    document.getElementById("coinHistTitle").innerText = "Loading Coin History...";
+    document.getElementById("coinHistSummary").innerText = "";
+    document.getElementById("coinHistList").innerHTML = "";
+
+    try {
+      const r = await fetch("/api/admin/user-coin-history/" + uid);
+      const d = await r.json();
+      if (!d.success) return;
+      const u = d.user;
+      document.getElementById("coinHistTitle").innerText = `${u.name} (${u.tsnuid})`;
+      document.getElementById("coinHistSummary").innerHTML =
+        `Current Balance: <b style="color:#ffd600;">${u.balance} Coins</b> • ${u.phone} • Old to New Records (${d.history.length})`;
+
+      const listEl = document.getElementById("coinHistList");
+      if (!d.history || d.history.length === 0) {
+        listEl.innerHTML = `<p style="color:#64748b;font-size:13px;text-align:center;padding:24px 0;">Is user ki abhi koi coin history nahi hai.</p>`;
+      } else {
+        listEl.innerHTML = d.history.map((h, idx) => `
+          <div class="hist-entry">
+            <div>
+              <div style="font-weight:800;font-size:13.5px;color:#fff;">#${idx + 1} • ${h.source} ${h.amount_paid ? `(${h.amount_paid})` : ""}</div>
+              <div style="font-size:11px;color:#94a3b8;margin-top:3px;">${h.tx_id ? `ID: ${h.tx_id} • ` : ""}${h.time_str}</div>
+            </div>
+            <div style="font-weight:900;font-size:14px;color:#22c55e;">+${h.coins} Coins</div>
+          </div>
+        `).join("");
+      }
+    } catch (e) {}
+  }
+
+  // ==================== MAIL INBOX & CHAT ====================
   let activeChatUid = "";
 
   function openInboxModal() {
@@ -1486,10 +1736,10 @@ ADMIN_DASHBOARD_HTML = """
       const btn = document.getElementById("adminMailBtn");
       const cnt = document.getElementById("adminSmsCount");
       if (d.total_unread > 0) {
-        btn.classList.add("has-unread");
+        btn.classList.add("has-alert");
         cnt.innerText = d.total_unread;
       } else {
-        btn.classList.remove("has-unread");
+        btn.classList.remove("has-alert");
         cnt.innerText = "0";
       }
 
@@ -1600,18 +1850,12 @@ def admin_dashboard():
     if not session.get("is_admin"):
         return redirect(url_for("admin_login"))
     users = {}
-    pay_requests = []
     if db_ready:
         try:
             users = db.reference("users").get() or {}
             for uid, u in users.items():
                 if isinstance(u, dict) and len(str(u.get("tsnuid", ""))) != 8:
                     u["tsnuid"] = ensure_user_tsnuid(uid, u)
-            raw_reqs = db.reference("payment_requests").get() or {}
-            for k, v in raw_reqs.items():
-                if isinstance(v, dict) and v.get("status") != "CREATED":
-                    pay_requests.append(v)
-            pay_requests.sort(key=lambda x: (x.get("status") == "PENDING", int(x.get("submitted_at", x.get("created_at", 0)))), reverse=True)
         except Exception:
             pass
     return render_template_string(
@@ -1619,39 +1863,8 @@ def admin_dashboard():
         config=get_config(),
         game=get_game_state(include_secret=True),
         users=users,
-        pay_requests=pay_requests,
         msg=request.args.get("msg")
     )
-
-@app.route("/admin/payment-action", methods=["POST"])
-def admin_payment_action():
-    if not session.get("is_admin"):
-        return redirect(url_for("admin_login"))
-    if not db_ready:
-        return redirect(url_for("admin_dashboard"))
-
-    req_id = request.form.get("request_id", "").strip()
-    action = request.form.get("action", "").strip()
-    req_ref = db.reference(f"payment_requests/{req_id}")
-    req_data = req_ref.get()
-    if not req_data:
-        return redirect(url_for("admin_dashboard", msg="Request not found!"))
-
-    if action == "approve":
-        if req_data.get("status") != "APPROVED":
-            uid = req_data.get("uid")
-            coins_add = int(request.form.get("custom_coins", req_data.get("coins", 0)))
-            u_ref = db.reference(f"users/{uid}")
-            u = u_ref.get() or {}
-            curr_bal = int(u.get("balance", 0))
-            u_ref.update({"balance": curr_bal + coins_add})
-            req_ref.update({"status": "APPROVED", "coins": coins_add, "approved_at": int(time.time() * 1000)})
-            return redirect(url_for("admin_dashboard", msg=f"✓ Added {coins_add} Coins to {req_data.get('user_name')} ({req_id})!"))
-    elif action == "reject":
-        req_ref.update({"status": "REJECTED"})
-        return redirect(url_for("admin_dashboard", msg=f"Rejected request {req_id}"))
-
-    return redirect(url_for("admin_dashboard"))
 
 @app.route("/admin/aviator-control", methods=["POST"])
 def admin_aviator_control():
@@ -1724,7 +1937,12 @@ def admin_update_user():
         action = request.form.get("action")
         user_ref = db.reference(f"users/{uid}")
         if action == "balance":
-            user_ref.update({"balance": int(request.form.get("balance", 0))})
+            curr_u = user_ref.get() or {}
+            old_bal = int(curr_u.get("balance", 0))
+            new_bal = int(request.form.get("balance", 0))
+            user_ref.update({"balance": new_bal})
+            if new_bal > old_bal:
+                log_user_coin_history(uid, new_bal - old_bal, "Admin Added Coins", "", "")
             return redirect(url_for("admin_dashboard", msg="User coins updated!"))
         elif action == "toggle_block":
             curr = user_ref.get() or {}

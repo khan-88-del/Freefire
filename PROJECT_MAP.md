@@ -12,7 +12,7 @@
 - **Packages:** `100`, `200`, `500`, `1,000`, `10,000` Coins (`POST /api/payment/create`).
 - **Daily Unique Random Paise:** Generates unique decimal amounts per IST day (`daily_used_amounts/<YYYY-MM-DD>`) so no two requests on the same day share the same exact paise.
 - **Proof Submission (`POST /api/payment/submit-proof`):** Accepts 12-digit UTR + mandatory payment screenshot, uploads screenshot via signed Cloudinary API (`jpidtomz`), and marks request `PENDING`.
-- **Admin Dashboard:** Displays uploaded payment screenshots (UTR hidden on admin dashboard per preference) with one-click `✓ Add Coins` credit.
+- **Separate Approvals Button (`20ms` Live Polling) & User Coin History:** Pending payment requests are moved off the main dashboard into a dedicated top-bar `✓ Approvals` button that turns red with count whenever a new approval arrives; clicking shows User Name, Amount, Coins, TSNUID, Transaction ID, and Screenshot with instant `Accept`/`Reject` removal, and tapping any user opens their complete old-to-new coin history (`coin_history/<uid>`).
 
 ## 3. Android App Structure (`com.airpay.app`)
 - `SplashActivity.kt` -> 4.5s timer, 9:16 `splash_bg.png`, thick yellow progress bar, routes to `LoginActivity`
