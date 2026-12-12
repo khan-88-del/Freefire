@@ -16,5 +16,5 @@
 - `SplashActivity.kt` -> 4.5s timer, 9:16 `splash_bg.png`, thick yellow progress bar, routes to `LoginActivity`
 - `LoginActivity.kt` -> Login & Registration (`Account not found` on wrong password/user, `"Your account has been suspended"` alert on banned users)
 - `MainActivity.kt` + `LiquidEngineView.kt` -> Clean single **Slot One** launcher card + 2s live sync + instant suspend modal
-- `WebGameActivity.kt` + `assets/slot1.html` + `assets/crash.mp3` -> Spribe Aviator inspired UI with `crash.mp3` audio on crash, 2 stacked `Bet | Auto` cards (`100/200/500/1000` chips + identical big green `Bet` button + Auto Bet & Auto Cash Out), and live `All Bets / Previous / Top` feed featuring 400+ Indian-named bots with live cashouts, losses, and `4,000+` total win counter
+- `WebGameActivity.kt` + `assets/slot1.html` + `assets/crash.mp3` -> Spribe Aviator inspired UI with `crash.mp3` audio on crash, 2 stacked `Bet | Auto` cards (`100/200/500/1000` chips + identical big green `Bet` button + Auto Bet & Auto Cash Out), and live `All Bets / Previous / Top` feed featuring 400+ realistic Indian player handles (`faizan_786`, `rohit.sharma99`, `r***8`, etc.) joining in irregular organic bursts with uncommon uneven bet amounts (`10`, `15`, `25`, `35`, `75`, `125`, `220`, etc.) and live cashouts/losses
 - CI/CD: `.github/workflows/build.yml` (Google Maven mirror + Gradle cache)
