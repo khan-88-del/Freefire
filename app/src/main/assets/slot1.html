@@ -21,8 +21,6 @@
     padding: 8px 10px 14px;
     gap: 8px;
   }
-
-  /* Top Wallet & Minimum Bet Bar */
   .top-wallet-bar {
     width: 100%;
     max-width: 460px;
@@ -34,22 +32,9 @@
     justify-content: space-between;
     align-items: center;
   }
-  .wallet-left {
-    display: flex;
-    flex-direction: column;
-  }
-  .wallet-label {
-    font-size: 11px;
-    color: #94a3b8;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-  .wallet-amount {
-    font-size: 20px;
-    font-weight: 900;
-    color: #ffd600;
-  }
+  .wallet-left { display: flex; flex-direction: column; }
+  .wallet-label { font-size: 11px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+  .wallet-amount { font-size: 20px; font-weight: 900; color: #ffd600; }
   .min-bet-badge {
     background: #0f172a;
     border: 1px solid #334155;
@@ -59,8 +44,6 @@
     padding: 6px 10px;
     border-radius: 10px;
   }
-
-  /* Last 10 Rounds Strip */
   .history-strip {
     width: 100%;
     max-width: 460px;
@@ -84,7 +67,6 @@
   .pill.mid { color: #c084fc; }
   .pill.high { color: #fb7185; border-color: rgba(251,113,133,0.4); }
 
-  /* Taller Responsive Game Frame */
   .game-frame {
     position: relative;
     width: 100%;
@@ -98,13 +80,8 @@
     overflow: hidden;
     box-shadow: 0 10px 28px rgba(0,0,0,0.65);
   }
-  #aviatorCanvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
+  #aviatorCanvas { display: block; width: 100%; height: 100%; }
 
-  /* 2 Stacked Bet Tiles (Ek ke neeche ek) */
   .bet-stack {
     width: 100%;
     max-width: 460px;
@@ -148,7 +125,6 @@
     font-weight: 900;
     cursor: pointer;
   }
-  .step-btn:active { background: #334155; }
   .bet-input {
     width: 100%;
     background: transparent;
@@ -159,10 +135,7 @@
     text-align: center;
     outline: none;
   }
-  .quick-chips {
-    display: flex;
-    gap: 6px;
-  }
+  .quick-chips { display: flex; gap: 6px; }
   .chip-btn {
     background: #0f172a;
     border: 1px solid #334155;
@@ -173,9 +146,6 @@
     border-radius: 8px;
     cursor: pointer;
   }
-  .chip-btn:active { background: #1e293b; }
-
-  /* Long Green Bet Button */
   .btn-long-green {
     width: 100%;
     padding: 14px 12px;
@@ -188,32 +158,23 @@
     letter-spacing: 0.6px;
     cursor: pointer;
     box-shadow: 0 4px 14px rgba(40, 167, 69, 0.38);
-    transition: transform 0.1s;
   }
-  .btn-long-green:active { transform: scale(0.985); }
   .btn-long-green.queued {
     background: #d97706;
     color: #ffffff;
-    box-shadow: 0 4px 14px rgba(217, 119, 6, 0.38);
   }
   .btn-long-green.cashout {
     background: #eab308;
     color: #0b0e14;
     box-shadow: 0 4px 16px rgba(234, 179, 8, 0.5);
   }
-  .tile-status {
-    font-size: 12px;
-    font-weight: 800;
-    text-align: center;
-    min-height: 16px;
-  }
+  .tile-status { font-size: 12px; font-weight: 800; text-align: center; min-height: 16px; }
   .err-red { color: #ff2e4c; }
   .ok-green { color: #34d399; }
 </style>
 </head>
 <body>
 
-  <!-- Top Total Coins & Minimum Betting 10 -->
   <div class="top-wallet-bar">
     <div class="wallet-left">
       <span class="wallet-label">Total Coins</span>
@@ -222,17 +183,13 @@
     <div class="min-bet-badge">Minimum betting 10</div>
   </div>
 
-  <!-- Last 10 Rounds -->
   <div class="history-strip" id="historyStrip"></div>
 
-  <!-- Taller Aviator Game Canvas -->
   <div class="game-frame">
     <canvas id="aviatorCanvas"></canvas>
   </div>
 
-  <!-- 2 Stacked Bet Tiles (Ek ke neeche ek) -->
   <div class="bet-stack">
-    <!-- TILE 1 -->
     <div class="bet-tile" id="tile1">
       <div class="bet-controls-row">
         <div class="stepper-box">
@@ -250,7 +207,6 @@
       <div id="status1" class="tile-status"></div>
     </div>
 
-    <!-- TILE 2 -->
     <div class="bet-tile" id="tile2">
       <div class="bet-controls-row">
         <div class="stepper-box">
@@ -285,10 +241,10 @@
   }
   updateWalletUI();
 
-  // Tile states: "IDLE" | "QUEUED" | "ACTIVE"
+  // status: "IDLE" | "QUEUED" | "ACTIVE"
   const tiles = {
-    1: { status: "IDLE", bet: 10 },
-    2: { status: "IDLE", bet: 10 }
+    1: { status: "IDLE", bet: 10, targetRound: -1 },
+    2: { status: "IDLE", bet: 10, targetRound: -1 }
   };
 
   function adjustBet(idx, delta) {
@@ -360,7 +316,7 @@
         const res = await fetch(API_BASE + "/api/aviator/bet", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ uid: USER_UID, amount: amount })
+          body: JSON.stringify({ uid: USER_UID, slot: idx, amount: amount })
         });
         const data = await res.json();
         if (!data.success) {
@@ -374,8 +330,9 @@
         totalCoins = data.balance;
         updateWalletUI();
         t.bet = amount;
-        t.status = (state === "WAITING") ? "ACTIVE" : "QUEUED";
-        setTileMsg(idx, "Bet accepted: -" + amount + " coins", false);
+        t.targetRound = data.round_id;
+        t.status = (state === "WAITING" && data.round_id === currentRoundId) ? "ACTIVE" : "QUEUED";
+        setTileMsg(idx, "Bet placed: -" + amount + " coins", false);
         refreshTileButton(idx);
       } catch (e) {
         setTileMsg(idx, "Network error, retry", true);
@@ -388,21 +345,26 @@
       const cashMult = parseFloat(multiplier.toFixed(2));
       const betAmt = t.bet;
       t.status = "IDLE";
+      t.targetRound = -1;
       refreshTileButton(idx);
 
       try {
         const res = await fetch(API_BASE + "/api/aviator/cashout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ uid: USER_UID, bet: betAmt, multiplier: cashMult })
+          body: JSON.stringify({ uid: USER_UID, slot: idx, bet: betAmt, multiplier: cashMult })
         });
         const data = await res.json();
         if (data.success) {
           totalCoins = data.balance;
           updateWalletUI();
-          setTileMsg(idx, "+" + data.won + " Coins won at " + cashMult.toFixed(2) + "x!", false);
+          setTileMsg(idx, "+" + data.won + " Coins won at " + data.multiplier.toFixed(2) + "x!", false);
+        } else {
+          setTileMsg(idx, data.message || "Crashed!", true);
         }
-      } catch (e) {}
+      } catch (e) {
+        setTileMsg(idx, "Cashout sync error", true);
+      }
     }
   }
 
@@ -428,15 +390,14 @@
 
   let state = "WAITING";
   let multiplier = 1.00;
-  const MAX_MULTIPLIER = 50.00;
-  let startTime = 0;
+  const MAX_MULTIPLIER = 100.00;
+  let localTakeoffPerf = performance.now();
   let crashFlyOutX = 0;
   let crashFlyOutY = 0;
   let pulseAngle = 0;
 
   const BETTING_DURATION = 25;
   let waitStartTime = performance.now();
-  let crashTimeout = null;
   let currentRoundId = -1;
 
   const PAD_LEFT = 42;
@@ -453,15 +414,15 @@
     }).join("");
   }
 
-  function startRound() {
-    if (crashTimeout) clearTimeout(crashTimeout);
+  // Exact Server-Synced Exponential Curve: Math.exp(0.06 * elapsedSeconds)
+  function startRound(serverElapsedSec = 0) {
     state = "FLYING";
-    multiplier = 1.00;
-    startTime = performance.now();
+    localTakeoffPerf = performance.now() - (serverElapsedSec * 1000);
+    multiplier = Math.min(MAX_MULTIPLIER, Math.round(Math.exp(0.06 * serverElapsedSec) * 100) / 100);
     crashFlyOutX = 0;
     crashFlyOutY = 0;
     [1, 2].forEach(i => {
-      if (tiles[i].status === "QUEUED") {
+      if (tiles[i].status === "QUEUED" && (tiles[i].targetRound === -1 || tiles[i].targetRound === currentRoundId)) {
         tiles[i].status = "ACTIVE";
       }
       refreshTileButton(i);
@@ -472,7 +433,12 @@
     state = "WAITING";
     multiplier = 1.00;
     waitStartTime = performance.now() - ((BETTING_DURATION - remSec) * 1000);
-    [1, 2].forEach(i => refreshTileButton(i));
+    [1, 2].forEach(i => {
+      if (tiles[i].status === "QUEUED" && tiles[i].targetRound === currentRoundId) {
+        tiles[i].status = "ACTIVE";
+      }
+      refreshTileButton(i);
+    });
   }
 
   function triggerServerCrash(exactCrashValue = null) {
@@ -482,19 +448,14 @@
     }
     state = "CRASHED";
 
-    // Any active uncashed bet is lost when plane crashes (including 1.00x / 00 crash)
     [1, 2].forEach(i => {
       if (tiles[i].status === "ACTIVE") {
         setTileMsg(i, "Crashed at " + multiplier.toFixed(2) + "x (-" + tiles[i].bet + " coins)", true);
         tiles[i].status = "IDLE";
+        tiles[i].targetRound = -1;
       }
       refreshTileButton(i);
     });
-
-    if (crashTimeout) clearTimeout(crashTimeout);
-    crashTimeout = setTimeout(() => {
-      startBettingTimer(BETTING_DURATION);
-    }, 2200);
   }
 
   async function syncServer() {
@@ -510,9 +471,7 @@
         if (g.phase === "WAITING") {
           startBettingTimer(g.wait_remaining);
         } else if (g.phase === "FLYING") {
-          state = "FLYING";
-          multiplier = g.live_multiplier;
-          startTime = performance.now() - 1200;
+          startRound(g.elapsed_fly || 0);
         } else {
           triggerServerCrash(g.last_crash);
         }
@@ -521,18 +480,23 @@
 
       if (g.phase === "CRASHED" && state !== "CRASHED") {
         triggerServerCrash(g.last_crash);
-      } else if (g.phase === "FLYING" && state === "WAITING") {
-        startRound();
-      } else if (g.phase === "WAITING" && g.round_id !== currentRoundId) {
+      } else if (g.phase === "FLYING") {
+        if (state !== "FLYING") {
+          currentRoundId = g.round_id;
+          startRound(g.elapsed_fly || 0);
+        } else {
+          // Drift correction against server timestamp
+          localTakeoffPerf = performance.now() - ((g.elapsed_fly || 0) * 1000);
+        }
+      } else if (g.phase === "WAITING" && (g.round_id !== currentRoundId || state === "CRASHED")) {
         currentRoundId = g.round_id;
         startBettingTimer(g.wait_remaining);
       }
     } catch (e) {}
   }
-  setInterval(syncServer, 450);
+  setInterval(syncServer, 350);
   syncServer();
 
-  // Keep user wallet synced with backend
   async function syncWallet() {
     if (!USER_UID) return;
     try {
@@ -582,12 +546,8 @@
     ctx.stroke();
 
     if (state === "FLYING") {
-      const elapsedSec = (now - startTime) / 1000;
-      multiplier = 1.00 + (0.075 * elapsedSec) + (0.022 * Math.pow(elapsedSec, 2.35));
-      if (multiplier >= MAX_MULTIPLIER) {
-        multiplier = MAX_MULTIPLIER;
-        triggerServerCrash(50.00);
-      }
+      const elapsedSec = Math.max(0, (now - localTakeoffPerf) / 1000);
+      multiplier = Math.min(MAX_MULTIPLIER, Math.round(Math.exp(0.06 * elapsedSec) * 100) / 100);
       if (tiles[1].status === "ACTIVE") refreshTileButton(1);
       if (tiles[2].status === "ACTIVE") refreshTileButton(2);
     }
@@ -678,10 +638,6 @@
       ctx.fillRect(barX, barY, barW, barH);
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(barX, barY, barW * (remaining / BETTING_DURATION), barH);
-
-      if (remaining <= 0) {
-        startRound();
-      }
 
     } else if (state === "FLYING") {
       ctx.fillStyle = "#ffffff";
